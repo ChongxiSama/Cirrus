@@ -33,7 +33,7 @@ jobs:
           yes | "$SDKMGR" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
           "$SDKMGR" --sdk_root="$ANDROID_HOME" "platforms;android-37.0" "build-tools;36.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Check signing secrets
         env:
