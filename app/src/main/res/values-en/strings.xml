@@ -1,0 +1,481 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cirrus</string>
+    <string name="icloud_drive_root">iCloud Drive</string>
+    <string name="tab_drive">Drive</string>
+    <string name="tab_account">Account</string>
+
+    <!-- Account tab -->
+    <string name="account_unknown">Unknown account</string>
+    <string name="account_login_value">Sign-in account: %1$s</string>
+    <string name="account_section_settings">Settings</string>
+    <string name="account_section_about">About</string>
+    <string name="account_settings_summary">Appearance, local cache, diagnostics and sign out</string>
+    <string name="account_about_summary">Version, privacy and license</string>
+    <string name="storage_title">iCloud storage</string>
+    <string name="storage_loading">Loading storage…</string>
+    <string name="storage_unavailable">Storage details are unavailable right now</string>
+    <string name="storage_used_total">%1$s used of %2$s</string>
+    <string name="storage_free">%1$s free</string>
+    <string name="storage_over_by">%1$s over quota</string>
+    <string name="storage_row">%1$s · %2$d%%</string>
+    <string name="storage_less_than_one">&lt;1%</string>
+    <string name="storage_other">Other</string>
+    <string name="storage_media_photos">Photos</string>
+    <string name="storage_media_mail">Mail</string>
+    <string name="storage_media_backup">Backups</string>
+    <string name="storage_media_messages">Messages</string>
+    <string name="storage_media_docs">Documents</string>
+    <string name="storage_family">Family sharing</string>
+    <string name="storage_family_shared">You share these %1$s with your family</string>
+    <string name="storage_family_member">Family member</string>
+    <string name="storage_show_all">Show all %1$d</string>
+    <string name="storage_show_less">Show less</string>
+    <string name="storage_updated">Updated %1$s</string>
+    <string name="storage_never_updated">Not updated yet</string>
+    <string name="storage_almost_full">iCloud storage is almost full</string>
+    <string name="storage_over_quota">Over the iCloud storage quota</string>
+    <string name="storage_paid_plan">iCloud+</string>
+    <string name="cd_refresh_storage">Refresh storage details</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_storage">Storage</string>
+    <string name="settings_section_account">Account</string>
+    <string name="settings_appearance_support">Light, dark, or follow the system</string>
+    <string name="settings_language_support">Applies to the whole app</string>
+    <string name="settings_clear_cache">Clear cache</string>
+    <string name="language_system">System</string>
+    <string name="language_zh">中文</string>
+    <string name="language_en">English</string>
+    <string name="settings_cache">Local cache</string>
+    <string name="settings_cache_support">Folder snapshots, previews and download cache</string>
+    <string name="settings_cache_busy">Transfers in progress; cache can\'t be cleared</string>
+    <string name="settings_cache_working">Calculating…</string>
+    <string name="settings_signout">Sign out</string>
+    <string name="settings_signout_support">Clears this device\'s sign-in data; cloud files stay</string>
+    <string name="appearance_system">System</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="cache_clear_title">Clear local cache?</string>
+    <string name="cache_clear_message">Folder snapshots, previews and download cache will be deleted. Cloud files and your sign-in stay untouched.</string>
+    <string name="cache_clear_confirm">Clear</string>
+    <string name="about_title">Cirrus — iCloud for Android</string>
+    <string name="about_open_source">Open source · GPL v3</string>
+    <string name="about_description">A native iCloud Drive client for Android. Sign in directly with Apple and browse, search, upload and download files without a WebView.</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_source_label">github.com/ChongxiSama/cirrus</string>
+    <string name="about_source_url" translatable="false">https://github.com/ChongxiSama/cirrus</string>
+    <string name="about_developer">Developer</string>
+    <string name="about_developer_name">Chongxi</string>
+    <string name="about_developer_handle" translatable="false">@ChongxiSama</string>
+
+    <!-- Login -->
+    <string name="login_brand_tagline">iCloud Drive for Android</string>
+    <string name="login_title">Sign in to Apple</string>
+    <string name="login_description">Browse, upload and download iCloud Drive files directly. Credentials go straight to Apple and are never stored.</string>
+    <string name="login_account_label">Apple Account</string>
+    <string name="login_password_label">Password</string>
+    <string name="login_submit">Sign in</string>
+    <string name="login_submitting">Signing in…</string>
+    <string name="login_show_password">Show password</string>
+    <string name="login_hide_password">Hide password</string>
+    <string name="login_footnote">Your session is encrypted with the Android Keystore on this device. Sign out any time to erase it.</string>
+    <string name="login_unofficial">Cirrus is a third-party client built on Apple\'s undocumented web interfaces. Features may stop working when Apple changes them.</string>
+
+    <!-- Two-factor verification -->
+    <string name="verify_title">Two-factor authentication</string>
+    <string name="verify_security_key_unavailable">This account requires a physical security key, which this version does not support yet.</string>
+    <string name="verify_back_to_login">Back to sign in</string>
+    <string name="verify_status_verified">Code accepted. Finishing sign in.</string>
+    <string name="verify_status_sms">Enter the 6-digit code sent to your trusted phone.</string>
+    <string name="verify_status_device">A request was sent to your Apple device. Tap Allow, then enter the 6-digit code it shows.</string>
+    <string name="verify_status_connecting">Opening the device verification channel. If your Apple device already shows a code, you can enter it now.</string>
+    <string name="verify_status_idle">Send a request to your Apple device, or receive a code by text message.</string>
+    <string name="verify_status_code_only">Enter the 6-digit code shown on your Apple device or sent by text message.</string>
+    <string name="verify_code_label">Verification code</string>
+    <string name="verify_submit">Verify and continue</string>
+    <string name="verify_continue">Continue</string>
+    <string name="verify_waiting">Waiting for channel</string>
+    <string name="verify_send_device">Send request to Apple device</string>
+    <string name="verify_resend_device">Send request to Apple device again</string>
+    <string name="verify_send_sms">Text %1$s</string>
+    <string name="verify_trusted_phone">Trusted phone %1$d</string>
+    <string name="verify_other_methods">Other ways to verify</string>
+    <string name="verify_methods_title">Choose a verification method</string>
+
+    <!-- Shared actions -->
+    <string name="action_retry">Retry</string>
+    <string name="action_copy_diagnostics">Copy diagnostics</string>
+    <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_move">Move</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_download">Download</string>
+    <string name="action_open">Open</string>
+    <string name="action_details">Details</string>
+    <string name="action_upload">Upload</string>
+    <string name="action_trash">Move to Recently Deleted</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_deselect_all">Deselect all</string>
+
+    <!-- Sign out -->
+    <string name="signout_title">Sign out?</string>
+    <string name="signout_message">This deletes the iCloud credentials saved on this device and stops transfers in progress. Files in the cloud are not affected, and the Apple-side session is not revoked.</string>
+    <string name="signout_confirm">Sign out</string>
+
+    <!-- File browser -->
+    <string name="files_selected_count">%1$d selected</string>
+    <string name="files_match_count">%1$d matches</string>
+    <string name="files_count">%1$d items</string>
+    <string name="cd_cancel_selection">Cancel selection</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_parent_folder">Parent folder</string>
+    <string name="cd_close_search">Close search</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_more">More</string>
+    <string name="cd_clear_query">Clear</string>
+    <string name="cd_close_menu">Close menu</string>
+    <string name="cd_open_menu">Create or upload</string>
+    <string name="cd_download_selected">Download selected items</string>
+    <string name="cd_item_actions">Actions for %1$s</string>
+    <string name="cd_long_press_select">Select</string>
+
+    <string name="menu_refresh">Refresh</string>
+    <string name="menu_transfer_history">Transfers</string>
+    <string name="menu_sort_ascending">Sort ascending</string>
+    <string name="menu_sort_descending">Sort descending</string>
+    <string name="menu_folders_first">Folders first</string>
+
+    <string name="menu_recent">Recents</string>
+    <string name="menu_favorites">Favorites</string>
+    <string name="menu_trash">Recently Deleted</string>
+
+    <!-- Library lists -->
+    <string name="library_recent_title">Recents</string>
+    <string name="library_favorites_title">Favorites</string>
+    <string name="library_trash_title">Recently Deleted</string>
+    <string name="library_empty_recent">Nothing opened recently</string>
+    <string name="library_empty_favorites">No favorites yet</string>
+    <string name="library_empty_trash">Recently Deleted is empty</string>
+    <string name="library_trash_note">Items here still use iCloud storage. Permanent deletion cannot be undone.</string>
+    <string name="library_load_more">Load more</string>
+    <string name="cd_refresh_library">Refresh list</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_delete_forever">Delete permanently</string>
+    <string name="action_empty_trash">Empty</string>
+    <string name="status_restore_item">Restoring…</string>
+    <string name="status_delete_forever">Deleting permanently…</string>
+    <string name="status_empty_trash">Emptying Recently Deleted…</string>
+    <string name="notice_restored">Restored</string>
+    <string name="notice_deleted_forever">Deleted permanently</string>
+    <string name="notice_trash_emptied">Recently Deleted emptied</string>
+    <string name="dialog_delete_forever_title">Delete permanently?</string>
+    <string name="dialog_delete_forever_message">“%1$s” will be deleted permanently and cannot be recovered.</string>
+    <string name="dialog_empty_trash_title">Empty Recently Deleted?</string>
+    <string name="dialog_empty_trash_message">The %1$d items in Recently Deleted will be deleted permanently and cannot be recovered.</string>
+
+    <string name="sort_name">Name</string>
+    <string name="sort_date">Date modified</string>
+    <string name="sort_size">Size</string>
+
+    <string name="fab_upload">Upload file</string>
+    <string name="fab_new_folder">New folder</string>
+    <string name="upload_unnamed">Uploaded file</string>
+    <string name="search_placeholder">Search %1$s</string>
+    <string name="files_partial_notice">Only some items returned by Apple are shown. Refresh to complete the list.</string>
+    <string name="files_partial_progress">Showing %1$d of %2$d items. Apple exposes no continuation, so a refresh may fill in more.</string>
+
+    <string name="empty_search_title">No matching files</string>
+    <string name="empty_folder_title">This folder is empty</string>
+    <string name="empty_search_hint">Only this folder is searched. Try another keyword.</string>
+    <string name="empty_folder_hint">Upload a file or create a folder to get started</string>
+
+    <string name="transfer_uploading">Uploading %1$s</string>
+    <string name="transfer_downloading">Downloading %1$s</string>
+    <string name="transfer_preparing">Preparing…</string>
+    <string name="transfer_queued">Waiting…</string>
+    <string name="transfer_percent">%1$d%%</string>
+    <string name="transfer_progress_size">%1$s / %2$s</string>
+    <string name="transfer_transferred">%1$s transferred</string>
+    <string name="transfer_speed">%1$s/s</string>
+    <string name="transfer_remaining">%1$s left</string>
+    <string name="transfer_cancel">Cancel transfer</string>
+
+    <string name="dialog_new_folder_title">New folder</string>
+    <string name="dialog_rename_title">Rename</string>
+    <string name="dialog_name_label">Name</string>
+    <string name="trash_dialog_title">Move to Recently Deleted?</string>
+    <string name="trash_dialog_message">The %1$d selected items will move to iCloud Recently Deleted. You can recover them for 30 days on iCloud.com or an Apple device; this app does not yet offer recovery.</string>
+    <string name="move_dialog_title">Move to</string>
+    <string name="move_dialog_parent">Parent folder</string>
+    <string name="move_dialog_here">Move here</string>
+    <string name="move_sheet_empty">No subfolders here</string>
+
+    <string name="upload_conflict_title">Name already in use</string>
+    <string name="upload_conflict_message">This folder already contains %1$d item(s) with the same name:</string>
+    <string name="upload_conflict_more">%1$d more</string>
+    <string name="upload_replace_label">Replace existing files (moved to Recently Deleted first)</string>
+    <string name="upload_conflict_folder">One of the matching items is a folder, so it cannot be replaced. Both will be kept.</string>
+    <string name="folder_upload_conflict_title">Upload folder \"%1$s\"</string>
+    <string name="folder_upload_conflict_message">When a file with the same name already exists: Replace moves the old file to Recently Deleted; Keep both leaves both files. Same-name files of the same size are skipped. Same-name folders are merged.</string>
+    <string name="folder_upload_replace">Replace matching files</string>
+    <string name="folder_upload_keep_both">Keep both</string>
+
+    <string name="toast_diagnostics_copied">Diagnostics copied</string>
+    <string name="details_location">Location: %1$s</string>
+    <string name="notice_busy">Still finishing the last action</string>
+    <string name="preview_unavailable">No app can open this file</string>
+    <string name="preview_failed">Could not preview %1$s: %2$s</string>
+
+    <!-- File kinds -->
+    <string name="file_kind_folder">Folder</string>
+    <string name="file_kind_image">Image</string>
+    <string name="file_kind_video">Video</string>
+    <string name="file_kind_audio">Audio</string>
+    <string name="file_kind_pdf">PDF</string>
+    <string name="file_kind_document">Document</string>
+    <string name="file_kind_spreadsheet">Spreadsheet</string>
+    <string name="file_kind_presentation">Presentation</string>
+    <string name="file_kind_archive">Archive</string>
+    <string name="file_kind_code">Code</string>
+    <string name="file_kind_text">Text</string>
+    <string name="file_kind_other">File</string>
+
+    <!-- Working states -->
+    <string name="status_restore">Restoring session…</string>
+    <string name="status_sign_in">Verifying Apple Account…</string>
+    <string name="status_request_device">Sending request to Apple device…</string>
+    <string name="status_send_sms">Sending text message code…</string>
+    <string name="status_verify">Verifying and opening session…</string>
+    <string name="status_read_folder">Reading folder…</string>
+    <string name="status_create_folder">Creating folder…</string>
+    <string name="status_rename">Renaming…</string>
+    <string name="status_trash">Moving to Recently Deleted…</string>
+    <string name="status_read_target">Reading destination…</string>
+    <string name="status_move">Moving…</string>
+    <string name="status_replace_conflict">Replacing files with the same name…</string>
+    <string name="status_download">Downloading %1$s…</string>
+    <string name="status_upload">Uploading %1$s…</string>
+    <string name="status_refresh_folder">Refreshing folder…</string>
+    <string name="status_sign_out">Clearing session…</string>
+
+    <!-- Result notices -->
+    <string name="notice_folder_created">Folder created</string>
+    <string name="notice_renamed">Renamed</string>
+    <string name="notice_trashed">Moved to Recently Deleted</string>
+    <string name="notice_moved">Moved</string>
+    <string name="notice_downloaded">Downloaded %1$s</string>
+    <string name="notice_uploaded">Uploaded %1$s</string>
+    <string name="notice_uploaded_refresh_failed">Uploaded %1$s, but the folder could not be refreshed</string>
+    <string name="notice_download_target_failed">%1$d items could not be created in the chosen folder</string>
+    <string name="notice_download_skipped_folders">Skipped %1$d folders: folder downloads are not supported yet</string>
+    <string name="notice_download_folders_only">Folder downloads are not supported yet. Select files instead.</string>
+    <string name="notice_partial">%1$d of %2$d done</string>
+
+    <!-- Errors -->
+    <string name="error_timeout">Apple did not respond in time. Try again shortly.</string>
+    <string name="error_dns">Could not resolve Apple\'s servers (DNS failure). Check your connection, VPN or private DNS setting and try again.</string>
+    <string name="error_dns_short">Could not resolve Apple\'s servers</string>
+    <string name="error_connect">Could not reach Apple. Check your connection and try again.</string>
+    <string name="error_tls">Could not verify Apple\'s secure connection</string>
+    <string name="error_io">The transfer did not finish. Check your connection or free space and try again.</string>
+    <string name="error_json">Apple returned data this version cannot read</string>
+    <string name="error_keystore">The encrypted session on this device could not be read. Clear it and sign in again.</string>
+    <string name="error_generic">That did not finish. Try again.</string>
+    <string name="error_incomplete">%1$d items were not completed. Refresh and try again.</string>
+    <string name="error_replace_partial">%1$d matching items could not be moved to Recently Deleted, so the upload stopped</string>
+    <string name="error_invalid_name">Enter a valid name without slashes</string>
+    <string name="error_same_destination">Choose a different destination folder</string>
+
+    <!-- Expanded errors -->
+    <string name="error_session_expired">Your session expired. Sign in again.</string>
+    <string name="error_access">Apple denied access. Check the account or approve this device.</string>
+    <string name="error_mfa">Apple requires two-factor authentication. Sign in again.</string>
+    <string name="error_setup">Apple requires account setup. Check the account on an Apple device.</string>
+    <string name="error_rate_limited">Too many requests. Try again shortly.</string>
+    <string name="error_server">Apple is temporarily unavailable (HTTP %1$d)</string>
+    <string name="error_http">Apple request failed (HTTP %1$d)</string>
+    <string name="error_redirect">Apple returned an unexpected redirect</string>
+    <string name="error_credentials">Apple did not accept this account or password</string>
+    <string name="error_code_format">Enter the 6-digit code</string>
+    <string name="error_code_invalid">That code was not accepted. Check it or request a new one.</string>
+    <string name="error_device_setup">Apple did not provide device verification details. Use a text message code.</string>
+    <string name="error_device_unavailable">Send a request to your Apple device first, or use a text message code.</string>
+    <string name="error_device_timeout">Timed out waiting for your Apple device. Send the request again or use a text message code.</string>
+    <string name="error_device_closed">The device verification connection closed. Send the request again.</string>
+    <string name="error_folder_data">Apple did not return usable folder data</string>
+    <string name="error_folder_status">This folder cannot be read right now (%1$s)</string>
+    <string name="error_drive_access">Apple has not allowed iCloud data access. Check the approval prompt on your device.</string>
+    <string name="error_drive_timeout">Timed out waiting for Apple approval. Try again.</string>
+    <string name="error_refresh_needed">This item has no edit token. Refresh the folder and try again.</string>
+    <string name="error_no_result">Apple did not return a result for that action</string>
+    <string name="error_upload_session">The upload session is missing authorization. Sign in again.</string>
+    <string name="error_empty_file">Empty files cannot be uploaded yet</string>
+    <string name="error_too_large">Apple returned more data than this app can safely read</string>
+    <string name="error_no_address">Apple did not return a download address</string>
+    <string name="error_srp">This Apple sign-in protocol is not supported by this version</string>
+    <string name="error_dns_detail">Could not resolve %1$s (DNS failure). Network: %2$s</string>
+    <string name="error_re_login">Sign in again</string>
+    <string name="status_approve_access">Approve iCloud data access on an Apple device</string>
+    <string name="status_waiting_access">Waiting for approval on your Apple device…</string>
+
+    <!-- Deeper folder support -->
+    <string name="fab_upload_folder">Upload folder</string>
+    <string name="upload_folder_unnamed">Folder</string>
+    <string name="notice_upload_queued">Queued %1$d uploads</string>
+    <string name="notice_folder_upload_queued">Uploading folder %1$s</string>
+    <string name="notice_transfer_finished">%1$d transfers finished</string>
+    <string name="notice_transfer_finished_partial">Transfers finished: %1$d succeeded, %2$d failed</string>
+    <string name="files_updated_at">Updated %1$s</string>
+    <string name="cache_stale_title">Could not refresh. Showing saved data.</string>
+    <string name="cache_stale_message">Last updated %1$s</string>
+    <string name="move_here_current">Already in this folder</string>
+    <string name="move_into_self">Cannot move an item into itself</string>
+
+    <!-- Transfer notification -->
+    <string name="notification_channel_name">File transfers</string>
+    <string name="notification_channel_description">Upload and download progress</string>
+    <string name="notification_transfer_title">%1$d transfers in progress</string>
+    <string name="notification_transfer_idle">Transfers</string>
+    <string name="notification_uploading">%1$d uploading</string>
+    <string name="notification_downloading">%1$d downloading</string>
+    <string name="notification_transferred">%1$s transferred</string>
+    <string name="notification_cancel_all">Cancel all</string>
+    <string name="notification_finished_title">Transfers finished</string>
+
+    <!-- Transfer panel -->
+    <string name="transfer_dock_active">%1$d transfers in progress</string>
+    <string name="transfer_dock_failed">%1$d transfers failed</string>
+    <string name="transfer_dock_done">%1$d finished</string>
+    <string name="transfer_dock_detail">%1$s / %2$s · %3$d%%</string>
+    <string name="transfer_sheet_title">Transfers</string>
+    <string name="transfer_section_active">In progress</string>
+    <string name="transfer_section_failed">Failed</string>
+    <string name="transfer_section_done">Recently finished</string>
+    <string name="transfer_clear_history">Clear history</string>
+    <string name="transfer_cancel_all">Cancel all</string>
+    <string name="transfer_status_waiting">Waiting…</string>
+    <string name="transfer_status_planning">Reading folder…</string>
+    <string name="transfer_status_done">Done</string>
+    <string name="transfer_folder_upload">Uploading folder %1$s</string>
+    <string name="transfer_folder_download">Downloading folder %1$s</string>
+    <string name="transfer_size_percent">%1$s · %2$d%%</string>
+    <string name="transfer_failure_session">Session expired</string>
+    <string name="transfer_failure_permission">No permission. Pick the file or location again.</string>
+    <string name="transfer_failure_dns">Could not resolve Apple servers</string>
+    <string name="transfer_failure_network">Network connection lost</string>
+    <string name="transfer_failure_timeout">Request timed out</string>
+    <string name="transfer_failure_tls">Secure connection failed</string>
+    <string name="transfer_failure_io">Transfer did not finish. Try again.</string>
+    <string name="transfer_failure_storage">Not enough local storage</string>
+    <string name="transfer_failure_apple">Apple returned an error (HTTP %1$d)</string>
+    <string name="transfer_failure_data">Apple returned unreadable data</string>
+    <string name="transfer_failure_invalid">The action could not be completed</string>
+    <string name="transfer_failure_replace_trash">Replace did not finish: the old file was kept and the new one is saved as %1$s</string>
+    <string name="transfer_failure_replace_rename">The old file is in Recently Deleted and the new one is saved as %1$s</string>
+    <string name="transfer_failure_unknown">Transfer failed</string>
+    <string name="transfer_failure_too_deep">This folder is nested too deeply; some items were not processed</string>
+    <string name="transfer_failure_name_conflict">A same-name item has a different type and could not be processed</string>
+    <string name="transfer_failure_incomplete_list">The folder listing was incomplete; some items may not have been processed</string>
+    <string name="transfer_failure_partial_destination">The download finished but writing the destination file failed; it may be incomplete. Try again.</string>
+    <string name="transfer_sheet_empty">No transfers yet</string>
+    <string name="transfer_cancel_all_title">Stop all transfers?</string>
+    <string name="transfer_preview">Preparing preview</string>
+
+    <plurals name="plural_files_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="plural_files_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="plural_files_matches">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <plurals name="plural_dock_active">
+        <item quantity="one">%1$d transfer in progress</item>
+        <item quantity="other">%1$d transfers in progress</item>
+    </plurals>
+    <plurals name="plural_dock_failed">
+        <item quantity="one">%1$d transfer failed</item>
+        <item quantity="other">%1$d transfers failed</item>
+    </plurals>
+    <plurals name="plural_dock_done">
+        <item quantity="one">%1$d finished</item>
+        <item quantity="other">%1$d finished</item>
+    </plurals>
+    <plurals name="plural_notification_title">
+        <item quantity="one">%1$d transfer in progress</item>
+        <item quantity="other">%1$d transfers in progress</item>
+    </plurals>
+    <plurals name="plural_notification_uploading">
+        <item quantity="one">%1$d uploading</item>
+        <item quantity="other">%1$d uploading</item>
+    </plurals>
+    <plurals name="plural_notification_downloading">
+        <item quantity="one">%1$d downloading</item>
+        <item quantity="other">%1$d downloading</item>
+    </plurals>
+    <plurals name="plural_uploads_queued">
+        <item quantity="one">Queued %1$d upload</item>
+        <item quantity="other">Queued %1$d uploads</item>
+    </plurals>
+    <plurals name="plural_transfers_finished">
+        <item quantity="one">%1$d transfer finished</item>
+        <item quantity="other">%1$d transfers finished</item>
+    </plurals>
+    <plurals name="plural_downloads_queued">
+        <item quantity="one">Queued %1$d download</item>
+        <item quantity="other">Queued %1$d downloads</item>
+    </plurals>
+    <plurals name="plural_failed_count">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <plurals name="plural_cancel_all_message">
+        <item quantity="one">%1$d transfer in progress will be cancelled.</item>
+        <item quantity="other">%1$d transfers in progress will be cancelled.</item>
+    </plurals>
+    <plurals name="plural_finished_success">
+        <item quantity="one">%1$d succeeded</item>
+        <item quantity="other">%1$d succeeded</item>
+    </plurals>
+    <plurals name="plural_finished_failure">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <plurals name="plural_incomplete">
+        <item quantity="one">%1$d item was not completed. Refresh and try again.</item>
+        <item quantity="other">%1$d items were not completed. Refresh and try again.</item>
+    </plurals>
+    <plurals name="plural_download_target_failed">
+        <item quantity="one">%1$d item could not be created in the chosen folder</item>
+        <item quantity="other">%1$d items could not be created in the chosen folder</item>
+    </plurals>
+    <plurals name="plural_upload_conflicts">
+        <item quantity="one">This folder already contains %1$d item with the same name:</item>
+        <item quantity="other">This folder already contains %1$d items with the same name:</item>
+    </plurals>
+    <plurals name="plural_trash_selected">
+        <item quantity="one">The selected item will move to iCloud Recently Deleted, where you can restore it or delete it permanently.</item>
+        <item quantity="other">The %1$d selected items will move to iCloud Recently Deleted, where you can restore them or delete them permanently.</item>
+    </plurals>
+    <plurals name="plural_replace_partial">
+        <item quantity="one">%1$d matching item could not be moved to Recently Deleted, so the upload stopped</item>
+        <item quantity="other">%1$d matching items could not be moved to Recently Deleted, so the upload stopped</item>
+    </plurals>
+    <string name="shared_upload_title">Upload from another app</string>
+    <plurals name="shared_upload_message">
+        <item quantity="one">%1$d file will be uploaded to “%2$s”.</item>
+        <item quantity="other">%1$d files will be uploaded to “%2$s”.</item>
+    </plurals>
+    <string name="update_title">New version %1$s</string>
+    <string name="update_message">Download the new version from GitHub Releases.</string>
+    <string name="update_view">View</string>
+    <string name="update_later">Later</string>
+</resources>

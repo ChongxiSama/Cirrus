@@ -1,0 +1,325 @@
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+)
+
+package us.chongxi.cirrus.ui
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import us.chongxi.cirrus.R
+import us.chongxi.cirrus.api.DriveItem
+import java.io.File
+
+/**
+ * The web client's flat Drive lists: Recently Deleted, favorites, recents and the two sharing
+ * lists. They all read like a folder, so one screen serves them; Recently Deleted is the only
+ * place with mutations.
+ */
+@Composable
+internal fun LibraryScreen(
+    state: CirrusState,
+    model: CirrusViewModel,
+    copyDiagnostics: () -> Unit,
+) {
+    val library = state.library ?: return
+    val context = LocalContext.current
+    val previewUnavailable = stringResource(R.string.preview_unavailable)
+    val snackbar = remember { SnackbarHostState() }
+    var confirmDelete by remember { mutableStateOf<DriveItem?>(null) }
+    var confirmEmpty by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.notice) {
+        state.notice?.let { snackbar.showSnackbar(it); model.consumeNotice() }
+    }
+    // Previews are staged by the transfer layer and handed to the system viewer here too, because
+    // DriveBrowser is not composed while this screen is open.
+    LaunchedEffect(state.preview) {
+        val preview = state.preview ?: return@LaunchedEffect
+        val uri = runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(preview.path))
+        }.getOrNull()
+        val opened = uri != null && runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, preview.mime)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess
+        if (!opened) snackbar.showSnackbar(previewUnavailable)
+        model.consumePreview()
+    }
+    // Always consume back while the list is open, so a running action cannot close the activity.
+    BackHandler { if (!state.busy) model.closeLibrary() }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(library.kind.titleRes)) },
+                navigationIcon = {
+                    IconButton(onClick = model::closeLibrary, enabled = !state.busy) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
+                    }
+                },
+                actions = {
+                    if (library.kind == LibraryKind.TRASH) {
+                        if (library.items.isNotEmpty()) {
+                            TextButton(enabled = !state.busy, onClick = { confirmEmpty = true }) {
+                                Text(stringResource(R.string.action_empty_trash))
+                            }
+                        }
+                    } else {
+                        IconButton(enabled = !library.loading, onClick = model::refreshLibrary) {
+                            Icon(Icons.Rounded.Refresh, stringResource(R.string.cd_refresh_library))
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (library.kind == LibraryKind.TRASH) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.library_trash_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+            library.error?.let { message ->
+                ErrorCard(
+                    message,
+                    onDismiss = model::dismissLibraryError,
+                    onRetry = model::refreshLibrary,
+                    onDiagnostics = copyDiagnostics,
+                )
+            }
+            state.error?.let { message ->
+                ErrorCard(
+                    message,
+                    onDismiss = model::dismissError,
+                    onRetry = if (state.canRetry) model::retryLast else null,
+                    onDiagnostics = copyDiagnostics,
+                    onSignIn = if (state.sessionExpired) model::signOut else null,
+                )
+            }
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    library.loading && library.items.isEmpty() -> LoadingIndicator(Modifier.align(Alignment.Center))
+                    library.items.isEmpty() -> EmptyLibrary(library.kind)
+                    else -> LazyColumn(
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(library.items, key = { it.id }) { item ->
+                            LibraryRow(
+                                item = item,
+                                trash = library.kind == LibraryKind.TRASH,
+                                busy = state.busy,
+                                onOpen = { model.openLibraryItem(item) },
+                                onRestore = { model.restoreFromTrash(listOf(item)) },
+                                onDelete = { confirmDelete = item },
+                            )
+                        }
+                        if (library.nextPage != null) {
+                            item {
+                                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                    if (library.moreLoading) {
+                                        LoadingIndicator(Modifier.size(24.dp))
+                                    } else {
+                                        TextButton(onClick = model::loadMoreLibrary) {
+                                            Text(stringResource(R.string.library_load_more))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    confirmDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            icon = { Icon(Icons.Rounded.Warning, null) },
+            title = { Text(stringResource(R.string.dialog_delete_forever_title)) },
+            text = { Text(stringResource(R.string.dialog_delete_forever_message, item.name)) },
+            confirmButton = {
+                TextButton(
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    onClick = { confirmDelete = null; model.deleteForever(listOf(item)) },
+                ) { Text(stringResource(R.string.action_delete_forever)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+    if (confirmEmpty) AlertDialog(
+        onDismissRequest = { confirmEmpty = false },
+        icon = { Icon(Icons.Rounded.Warning, null) },
+        title = { Text(stringResource(R.string.dialog_empty_trash_title)) },
+        text = { Text(stringResource(R.string.dialog_empty_trash_message, library.items.size)) },
+        confirmButton = {
+            TextButton(
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                onClick = { confirmEmpty = false; model.emptyTrash() },
+            ) { Text(stringResource(R.string.action_empty_trash)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { confirmEmpty = false }) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun LibraryRow(
+    item: DriveItem,
+    trash: Boolean,
+    busy: Boolean,
+    onOpen: () -> Unit,
+    onRestore: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    val kind = item.kind()
+    val openable = !trash && (item.folder || item.previewMime() != null)
+    var menu by remember { mutableStateOf(false) }
+    ListItem(
+        headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(item.metaLine(context), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingContent = {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = kind.containerColor(),
+                contentColor = kind.contentColor(),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(kind.icon(), null, Modifier.size(22.dp))
+                }
+            }
+        },
+        trailingContent = {
+            Box {
+                IconButton(onClick = { menu = true }, enabled = !busy) {
+                    Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_item_actions, item.name))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (trash) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_restore)) },
+                            onClick = { menu = false; onRestore() },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.action_delete_forever),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = { menu = false; onDelete() },
+                        )
+                    } else {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_open)) },
+                            enabled = openable,
+                            onClick = { menu = false; onOpen() },
+                        )
+                    }
+                }
+            }
+        },
+        modifier = Modifier.clip(MaterialTheme.shapes.large).clickable(enabled = openable, onClick = onOpen),
+    )
+}
+
+@Composable
+private fun EmptyLibrary(kind: LibraryKind) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher_monochrome),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+            modifier = Modifier.size(56.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            stringResource(
+                when (kind) {
+                    LibraryKind.TRASH -> R.string.library_empty_trash
+                    LibraryKind.RECENT -> R.string.library_empty_recent
+                    LibraryKind.FAVORITES -> R.string.library_empty_favorites
+                },
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

@@ -1,0 +1,459 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cirrus</string>
+    <string name="icloud_drive_root">iCloud 云盘</string>
+    <string name="tab_drive">云盘</string>
+    <string name="tab_account">账户</string>
+
+    <!-- Account tab -->
+    <string name="account_unknown">未知账号</string>
+    <string name="account_login_value">登录账号：%1$s</string>
+    <string name="account_section_settings">设置</string>
+    <string name="account_section_about">关于</string>
+    <string name="account_settings_summary">外观、本地缓存、诊断与退出登录</string>
+    <string name="account_about_summary">版本、隐私与许可</string>
+    <string name="storage_title">iCloud 存储</string>
+    <string name="storage_loading">正在读取存储信息…</string>
+    <string name="storage_unavailable">暂时无法读取存储信息</string>
+    <string name="storage_used_total">已用 %1$s / 共 %2$s</string>
+    <string name="storage_free">剩余 %1$s</string>
+    <string name="storage_over_by">超出配额 %1$s</string>
+    <string name="storage_row">%1$s · %2$d%%</string>
+    <string name="storage_less_than_one">&lt;1%</string>
+    <string name="storage_other">其他</string>
+    <string name="storage_media_photos">照片</string>
+    <string name="storage_media_mail">邮件</string>
+    <string name="storage_media_backup">备份</string>
+    <string name="storage_media_messages">信息</string>
+    <string name="storage_media_docs">文稿</string>
+    <string name="storage_family">家庭共享</string>
+    <string name="storage_family_shared">你和家人共用这 %1$s</string>
+    <string name="storage_family_member">家庭成员</string>
+    <string name="storage_show_all">显示全部 %1$d 位</string>
+    <string name="storage_show_less">收起</string>
+    <string name="storage_updated">更新于 %1$s</string>
+    <string name="storage_never_updated">尚未更新</string>
+    <string name="storage_almost_full">iCloud 存储空间即将用满</string>
+    <string name="storage_over_quota">已超出 iCloud 存储配额</string>
+    <string name="storage_paid_plan">iCloud+</string>
+    <string name="cd_refresh_storage">刷新存储信息</string>
+    <string name="settings_appearance">外观</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_section_general">通用</string>
+    <string name="settings_section_storage">存储</string>
+    <string name="settings_section_account">账户</string>
+    <string name="settings_appearance_support">浅色、深色或跟随系统</string>
+    <string name="settings_language_support">应用到整个应用</string>
+    <string name="settings_clear_cache">清除缓存</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_zh">中文</string>
+    <string name="language_en">English</string>
+    <string name="settings_cache">本机缓存</string>
+    <string name="settings_cache_support">目录快照、预览与下载缓存</string>
+    <string name="settings_cache_busy">传输进行中，暂时无法清理</string>
+    <string name="settings_cache_working">正在计算…</string>
+    <string name="settings_signout">退出登录</string>
+    <string name="settings_signout_support">清除本机登录数据，不删除云端文件</string>
+    <string name="appearance_system">跟随系统</string>
+    <string name="appearance_light">浅色</string>
+    <string name="appearance_dark">深色</string>
+    <string name="cache_clear_title">清除本机缓存？</string>
+    <string name="cache_clear_message">将删除目录快照、预览和下载缓存，不影响云端文件与登录状态。</string>
+    <string name="cache_clear_confirm">清除</string>
+    <string name="about_title">Cirrus — iCloud for Android</string>
+    <string name="about_open_source">开源 · GPL v3</string>
+    <string name="about_description">Android 上的原生 iCloud Drive 客户端。直接使用 Apple 账户登录，无需 WebView 即可浏览、搜索、上传和下载文件。</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_source_label">github.com/ChongxiSama/cirrus</string>
+    <string name="about_source_url" translatable="false">https://github.com/ChongxiSama/cirrus</string>
+    <string name="about_developer">开发者</string>
+    <string name="about_developer_name">Chongxi</string>
+    <string name="about_developer_handle" translatable="false">@ChongxiSama</string>
+
+    <!-- Login -->
+    <string name="login_brand_tagline">iCloud 云盘 for Android</string>
+    <string name="login_title">登录 Apple 账户</string>
+    <string name="login_description">直接浏览、上传和下载 iCloud 云盘文件。登录请求直达 Apple，密码与验证码不会保存。</string>
+    <string name="login_account_label">Apple 账户</string>
+    <string name="login_password_label">账户密码</string>
+    <string name="login_submit">登录</string>
+    <string name="login_submitting">登录中…</string>
+    <string name="login_show_password">显示密码</string>
+    <string name="login_hide_password">隐藏密码</string>
+    <string name="login_footnote">会话使用 Android Keystore 加密保存在本机，可随时退出清除。</string>
+    <string name="login_unofficial">Cirrus 是第三方客户端，使用 Apple 未公开的 Web 接口，功能可能随 Apple 变更而失效。</string>
+
+    <!-- Two-factor verification -->
+    <string name="verify_title">双重认证</string>
+    <string name="verify_security_key_unavailable">此账户要求实体安全密钥，当前版本尚未接入安全密钥认证。</string>
+    <string name="verify_back_to_login">返回登录</string>
+    <string name="verify_status_verified">验证码已通过，正在完成登录。</string>
+    <string name="verify_status_sms">输入受信任手机收到的 6 位验证码。</string>
+    <string name="verify_status_device">已在 Apple 设备上发起验证请求。点“允许”后输入设备上显示的 6 位验证码。</string>
+    <string name="verify_status_connecting">正在建立设备验证通道。如 Apple 设备已显示验证码，可先输入。</string>
+    <string name="verify_status_idle">向 Apple 设备发送验证请求，或选择接收短信验证码。</string>
+    <string name="verify_status_code_only">请输入 Apple 设备或短信显示的 6 位验证码。</string>
+    <string name="verify_code_label">验证码</string>
+    <string name="verify_submit">验证并继续</string>
+    <string name="verify_continue">继续登录</string>
+    <string name="verify_waiting">等待验证通道</string>
+    <string name="verify_send_device">向 Apple 设备发送验证请求</string>
+    <string name="verify_resend_device">重新向 Apple 设备发送请求</string>
+    <string name="verify_send_sms">发送短信至 %1$s</string>
+    <string name="verify_trusted_phone">受信任号码 %1$d</string>
+    <string name="verify_other_methods">其他验证方式</string>
+    <string name="verify_methods_title">选择验证方式</string>
+
+    <!-- Shared actions -->
+    <string name="action_retry">重试</string>
+    <string name="action_copy_diagnostics">复制诊断</string>
+    <string name="action_close">关闭</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_save">保存</string>
+    <string name="action_delete">删除</string>
+    <string name="action_move">移动</string>
+    <string name="action_rename">重命名</string>
+    <string name="action_download">下载</string>
+    <string name="action_open">打开</string>
+    <string name="action_details">详情</string>
+    <string name="action_upload">上传</string>
+    <string name="action_trash">移到最近删除</string>
+    <string name="action_select_all">全选</string>
+    <string name="action_deselect_all">取消全选</string>
+
+    <!-- Sign out -->
+    <string name="signout_title">退出登录？</string>
+    <string name="signout_message">删除此设备保存的 iCloud 登录凭据，并停止正在进行的传输。云端文件不受影响；Apple 端的会话不会因此撤销。</string>
+    <string name="signout_confirm">退出登录</string>
+
+    <!-- File browser -->
+    <string name="files_selected_count">已选择 %1$d 项</string>
+    <string name="files_match_count">%1$d 项匹配</string>
+    <string name="files_count">%1$d 项</string>
+    <string name="cd_cancel_selection">取消选择</string>
+    <string name="cd_back">返回</string>
+    <string name="cd_parent_folder">上级文件夹</string>
+    <string name="cd_close_search">关闭搜索</string>
+    <string name="cd_search">搜索</string>
+    <string name="cd_more">更多</string>
+    <string name="cd_clear_query">清除</string>
+    <string name="cd_close_menu">关闭菜单</string>
+    <string name="cd_open_menu">新建或上传</string>
+    <string name="cd_download_selected">下载所选项目</string>
+    <string name="cd_item_actions">%1$s 的操作</string>
+    <string name="cd_long_press_select">选择</string>
+
+    <string name="menu_refresh">刷新</string>
+    <string name="menu_transfer_history">传输记录</string>
+    <string name="menu_sort_ascending">改为升序</string>
+    <string name="menu_sort_descending">改为降序</string>
+    <string name="menu_folders_first">文件夹优先</string>
+
+    <string name="menu_recent">最近使用</string>
+    <string name="menu_favorites">收藏</string>
+    <string name="menu_trash">最近删除</string>
+
+    <!-- Library lists -->
+    <string name="library_recent_title">最近使用</string>
+    <string name="library_favorites_title">收藏</string>
+    <string name="library_trash_title">最近删除</string>
+    <string name="library_empty_recent">最近没有使用过的文件</string>
+    <string name="library_empty_favorites">还没有收藏的项目</string>
+    <string name="library_empty_trash">最近删除是空的</string>
+    <string name="library_trash_note">这里的项目仍占用 iCloud 存储空间；永久删除后无法恢复。</string>
+    <string name="library_load_more">加载更多</string>
+    <string name="cd_refresh_library">刷新列表</string>
+    <string name="action_restore">恢复</string>
+    <string name="action_delete_forever">永久删除</string>
+    <string name="action_empty_trash">清空</string>
+    <string name="status_restore_item">正在恢复…</string>
+    <string name="status_delete_forever">正在永久删除…</string>
+    <string name="status_empty_trash">正在清空最近删除…</string>
+    <string name="notice_restored">已恢复</string>
+    <string name="notice_deleted_forever">已永久删除</string>
+    <string name="notice_trash_emptied">已清空最近删除</string>
+    <string name="dialog_delete_forever_title">永久删除？</string>
+    <string name="dialog_delete_forever_message">“%1$s”将被永久删除，无法恢复。</string>
+    <string name="dialog_empty_trash_title">清空最近删除？</string>
+    <string name="dialog_empty_trash_message">最近删除中的 %1$d 个项目将被永久删除，无法恢复。</string>
+
+    <string name="sort_name">名称</string>
+    <string name="sort_date">修改日期</string>
+    <string name="sort_size">大小</string>
+
+    <string name="fab_upload">上传文件</string>
+    <string name="fab_new_folder">新建文件夹</string>
+    <string name="upload_unnamed">上传文件</string>
+    <string name="search_placeholder">搜索 %1$s</string>
+    <string name="files_partial_notice">当前仅显示 Apple 返回的部分项目，刷新后可能补全</string>
+    <string name="files_partial_progress">已显示 %1$d / 共 %2$d 项；Apple 未提供续页接口，刷新后可能补全</string>
+
+    <string name="empty_search_title">没有匹配的文件</string>
+    <string name="empty_folder_title">此文件夹为空</string>
+    <string name="empty_search_hint">只搜索当前文件夹，换一个关键词试试</string>
+    <string name="empty_folder_hint">上传文件或新建文件夹，开始使用 Cirrus</string>
+
+    <string name="transfer_uploading">正在上传 %1$s</string>
+    <string name="transfer_downloading">正在下载 %1$s</string>
+    <string name="transfer_preparing">准备中…</string>
+    <string name="transfer_queued">等待中…</string>
+    <string name="transfer_percent">%1$d%%</string>
+    <string name="transfer_progress_size">%1$s / %2$s</string>
+    <string name="transfer_transferred">已传输 %1$s</string>
+    <string name="transfer_speed">%1$s/s</string>
+    <string name="transfer_remaining">剩余 %1$s</string>
+    <string name="transfer_cancel">取消传输</string>
+
+    <string name="dialog_new_folder_title">新建文件夹</string>
+    <string name="dialog_rename_title">重命名</string>
+    <string name="dialog_name_label">名称</string>
+    <string name="trash_dialog_title">移到最近删除？</string>
+    <string name="trash_dialog_message">所选的 %1$d 项将移到 iCloud 的「最近删除」，30 天内可在网页端或 Apple 设备上恢复；本应用暂不提供恢复入口。</string>
+    <string name="move_dialog_title">移动到</string>
+    <string name="move_dialog_parent">上级文件夹</string>
+    <string name="move_dialog_here">移动到此处</string>
+    <string name="move_sheet_empty">这个文件夹里没有子文件夹</string>
+
+    <string name="upload_conflict_title">已有同名文件</string>
+    <string name="upload_conflict_message">当前文件夹已有 %1$d 个同名项目：</string>
+    <string name="upload_conflict_more">另有 %1$d 个</string>
+    <string name="upload_replace_label">替换已有文件（先移到最近删除）</string>
+    <string name="upload_conflict_folder">同名项目中包含文件夹，不能自动替换；本次将保留两者。</string>
+    <string name="folder_upload_conflict_title">上传文件夹“%1$s”</string>
+    <string name="folder_upload_conflict_message">云端已有同名文件时：替换会把旧文件移到最近删除，保留两者会让两个文件都在。大小相同的同名文件会自动跳过。同名文件夹会合并。</string>
+    <string name="folder_upload_replace">替换同名文件</string>
+    <string name="folder_upload_keep_both">保留两者</string>
+
+    <string name="toast_diagnostics_copied">诊断信息已复制</string>
+    <string name="details_location">位置：%1$s</string>
+    <string name="notice_busy">正在处理上一项操作，请稍候</string>
+    <string name="preview_unavailable">没有可以打开此文件的应用</string>
+    <string name="preview_failed">无法预览 %1$s：%2$s</string>
+
+    <!-- File kinds -->
+    <string name="file_kind_folder">文件夹</string>
+    <string name="file_kind_image">图片</string>
+    <string name="file_kind_video">视频</string>
+    <string name="file_kind_audio">音频</string>
+    <string name="file_kind_pdf">PDF</string>
+    <string name="file_kind_document">文档</string>
+    <string name="file_kind_spreadsheet">表格</string>
+    <string name="file_kind_presentation">演示文稿</string>
+    <string name="file_kind_archive">压缩包</string>
+    <string name="file_kind_code">代码</string>
+    <string name="file_kind_text">文本</string>
+    <string name="file_kind_other">文件</string>
+
+    <!-- Working states -->
+    <string name="status_restore">恢复登录会话…</string>
+    <string name="status_sign_in">正在验证 Apple 账户…</string>
+    <string name="status_request_device">正在向 Apple 设备发送验证请求…</string>
+    <string name="status_send_sms">正在发送短信验证码…</string>
+    <string name="status_verify">正在验证并建立会话…</string>
+    <string name="status_read_folder">正在读取目录…</string>
+    <string name="status_create_folder">正在新建文件夹…</string>
+    <string name="status_rename">正在重命名…</string>
+    <string name="status_trash">正在移到最近删除…</string>
+    <string name="status_read_target">正在读取目标目录…</string>
+    <string name="status_move">正在移动…</string>
+    <string name="status_replace_conflict">正在替换同名文件…</string>
+    <string name="status_download">正在下载 %1$s…</string>
+    <string name="status_upload">正在上传 %1$s…</string>
+    <string name="status_refresh_folder">正在刷新目录…</string>
+    <string name="status_sign_out">清除本机会话…</string>
+
+    <!-- Result notices -->
+    <string name="notice_folder_created">已新建文件夹</string>
+    <string name="notice_renamed">已重命名</string>
+    <string name="notice_trashed">已移到最近删除</string>
+    <string name="notice_moved">已移动</string>
+    <string name="notice_downloaded">已下载 %1$s</string>
+    <string name="notice_uploaded">已上传 %1$s</string>
+    <string name="notice_uploaded_refresh_failed">已上传 %1$s，目录刷新失败</string>
+    <string name="notice_download_target_failed">有 %1$d 个项目无法在所选文件夹中创建</string>
+    <string name="notice_download_skipped_folders">已跳过 %1$d 个文件夹（暂不支持下载文件夹）</string>
+    <string name="notice_download_folders_only">暂不支持下载文件夹，请选择文件</string>
+    <string name="notice_partial">已完成 %1$d/%2$d 项</string>
+
+    <!-- Errors -->
+    <string name="error_timeout">Apple 请求超时，请稍后重试</string>
+    <string name="error_dns">无法解析 Apple 服务地址（DNS 失败）。请检查网络连接、VPN 或私有 DNS 设置后重试</string>
+    <string name="error_dns_short">无法解析 Apple 服务地址</string>
+    <string name="error_connect">无法连接 Apple 服务，请检查网络连接后重试</string>
+    <string name="error_tls">无法验证 Apple 的安全连接</string>
+    <string name="error_io">数据传输未完成，请检查连接或本机存储后重试</string>
+    <string name="error_json">Apple 返回的数据结构与当前客户端不兼容</string>
+    <string name="error_keystore">无法读取本机加密会话，请清除会话后重新登录</string>
+    <string name="error_generic">操作未完成，请重试</string>
+    <string name="error_incomplete">有 %1$d 项未完成，请刷新后重试</string>
+    <string name="error_replace_partial">有 %1$d 个同名项目未能移入最近删除，已停止上传</string>
+    <string name="error_invalid_name">请输入有效名称，名称中不能有斜杠</string>
+    <string name="error_same_destination">请选择其他目标文件夹</string>
+
+    <!-- Expanded errors -->
+    <string name="error_session_expired">登录已过期，请重新登录</string>
+    <string name="error_access">Apple 拒绝访问，请检查账户状态或批准设备访问</string>
+    <string name="error_mfa">Apple 要求完成双重认证，请重新登录</string>
+    <string name="error_setup">Apple 要求完成账户设置，请在 Apple 设备上检查账户</string>
+    <string name="error_rate_limited">请求过于频繁，请稍后重试</string>
+    <string name="error_server">Apple 服务暂时不可用（HTTP %1$d）</string>
+    <string name="error_http">Apple 请求未成功（HTTP %1$d）</string>
+    <string name="error_redirect">Apple 服务跳转异常，请稍后重试</string>
+    <string name="error_credentials">Apple 未接受账号或密码，请检查后重试</string>
+    <string name="error_code_format">请输入 6 位验证码</string>
+    <string name="error_code_invalid">验证码未被接受，请检查验证码或重新获取</string>
+    <string name="error_device_setup">Apple 未提供设备验证信息，请选择短信验证</string>
+    <string name="error_device_unavailable">请先向 Apple 设备发送验证请求，或选择短信验证</string>
+    <string name="error_device_timeout">等待 Apple 设备验证超时，请重新发送或选择短信验证</string>
+    <string name="error_device_closed">设备验证连接已关闭，请重新发送请求</string>
+    <string name="error_folder_data">Apple 未返回可用的目录数据</string>
+    <string name="error_folder_status">文件夹暂时无法读取（%1$s）</string>
+    <string name="error_drive_access">Apple 未允许访问 iCloud 数据，请检查设备上的授权提示</string>
+    <string name="error_drive_timeout">等待 Apple 授权超时，可点击重试</string>
+    <string name="error_refresh_needed">此项目缺少编辑信息，请刷新目录后重试</string>
+    <string name="error_no_result">Apple 未返回操作结果</string>
+    <string name="error_upload_session">上传会话缺少授权，请重新登录</string>
+    <string name="error_empty_file">暂不支持上传空文件</string>
+    <string name="error_too_large">Apple 返回的数据过大，无法安全解析</string>
+    <string name="error_no_address">Apple 未返回可下载的文件地址</string>
+    <string name="error_srp">Apple 登录协议与当前客户端不兼容</string>
+    <string name="error_dns_detail">无法解析 %1$s（DNS 失败）。当前网络：%2$s</string>
+    <string name="error_re_login">重新登录</string>
+    <string name="status_approve_access">请在 Apple 设备上批准 iCloud 数据访问</string>
+    <string name="status_waiting_access">等待 Apple 设备授权…</string>
+
+    <!-- Deeper folder support -->
+    <string name="fab_upload_folder">上传文件夹</string>
+    <string name="upload_folder_unnamed">文件夹</string>
+    <string name="notice_upload_queued">已加入 %1$d 个上传任务</string>
+    <string name="notice_folder_upload_queued">正在上传文件夹 %1$s</string>
+    <string name="notice_transfer_finished">已完成 %1$d 项传输</string>
+    <string name="notice_transfer_finished_partial">传输结束：%1$d 项成功，%2$d 项失败</string>
+    <string name="files_updated_at">更新于 %1$s</string>
+    <string name="cache_stale_title">无法刷新，显示的是缓存</string>
+    <string name="cache_stale_message">最近一次更新：%1$s</string>
+    <string name="move_here_current">已在此文件夹中</string>
+    <string name="move_into_self">不能移动到所选项目自身</string>
+
+    <!-- Transfer notification -->
+    <string name="notification_channel_name">文件传输</string>
+    <string name="notification_channel_description">上传和下载进度</string>
+    <string name="notification_transfer_title">%1$d 项传输进行中</string>
+    <string name="notification_transfer_idle">传输</string>
+    <string name="notification_uploading">上传 %1$d</string>
+    <string name="notification_downloading">下载 %1$d</string>
+    <string name="notification_transferred">已传输 %1$s</string>
+    <string name="notification_cancel_all">全部取消</string>
+    <string name="notification_finished_title">传输结束</string>
+
+    <!-- Transfer panel -->
+    <string name="transfer_dock_active">%1$d 项传输进行中</string>
+    <string name="transfer_dock_failed">%1$d 项传输失败</string>
+    <string name="transfer_dock_done">%1$d 项已完成</string>
+    <string name="transfer_dock_detail">%1$s / %2$s · %3$d%%</string>
+    <string name="transfer_sheet_title">传输</string>
+    <string name="transfer_section_active">进行中</string>
+    <string name="transfer_section_failed">失败</string>
+    <string name="transfer_section_done">最近完成</string>
+    <string name="transfer_clear_history">清除记录</string>
+    <string name="transfer_cancel_all">全部取消</string>
+    <string name="transfer_status_waiting">等待中…</string>
+    <string name="transfer_status_planning">正在读取文件夹…</string>
+    <string name="transfer_status_done">已完成</string>
+    <string name="transfer_folder_upload">上传文件夹 %1$s</string>
+    <string name="transfer_folder_download">下载文件夹 %1$s</string>
+    <string name="transfer_size_percent">%1$s · %2$d%%</string>
+    <string name="transfer_failure_session">登录已过期</string>
+    <string name="transfer_failure_permission">没有访问权限，请重新选择文件或位置</string>
+    <string name="transfer_failure_dns">无法解析 Apple 服务地址</string>
+    <string name="transfer_failure_network">网络连接中断</string>
+    <string name="transfer_failure_timeout">请求超时</string>
+    <string name="transfer_failure_tls">安全连接验证失败</string>
+    <string name="transfer_failure_io">传输未完成，请重试</string>
+    <string name="transfer_failure_storage">本机存储空间不足</string>
+    <string name="transfer_failure_apple">Apple 返回错误（HTTP %1$d）</string>
+    <string name="transfer_failure_data">Apple 返回的数据无法读取</string>
+    <string name="transfer_failure_invalid">操作无法完成</string>
+    <string name="transfer_failure_replace_trash">替换未完成：旧文件没有删除，新文件保存为 %1$s</string>
+    <string name="transfer_failure_replace_rename">旧文件已移到最近删除，新文件保存为 %1$s</string>
+    <string name="transfer_failure_unknown">传输失败</string>
+    <string name="transfer_failure_too_deep">文件夹层级过深，部分内容未处理</string>
+    <string name="transfer_failure_name_conflict">同名项目类型不同，该项无法处理</string>
+    <string name="transfer_failure_incomplete_list">目录列表不完整，部分内容可能未处理</string>
+    <string name="transfer_failure_partial_destination">下载完成但写入目标文件失败，目标文件可能不完整，请重试</string>
+    <string name="transfer_sheet_empty">没有传输记录</string>
+    <string name="transfer_cancel_all_title">停止所有传输？</string>
+    <string name="transfer_preview">正在准备预览</string>
+
+    <plurals name="plural_files_count">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
+    <plurals name="plural_files_selected">
+        <item quantity="other">已选择 %1$d 项</item>
+    </plurals>
+    <plurals name="plural_files_matches">
+        <item quantity="other">%1$d 项匹配</item>
+    </plurals>
+    <plurals name="plural_dock_active">
+        <item quantity="other">%1$d 项传输进行中</item>
+    </plurals>
+    <plurals name="plural_dock_failed">
+        <item quantity="other">%1$d 项传输失败</item>
+    </plurals>
+    <plurals name="plural_dock_done">
+        <item quantity="other">%1$d 项已完成</item>
+    </plurals>
+    <plurals name="plural_notification_title">
+        <item quantity="other">%1$d 项传输进行中</item>
+    </plurals>
+    <plurals name="plural_notification_uploading">
+        <item quantity="other">上传 %1$d</item>
+    </plurals>
+    <plurals name="plural_notification_downloading">
+        <item quantity="other">下载 %1$d</item>
+    </plurals>
+    <plurals name="plural_uploads_queued">
+        <item quantity="other">已加入 %1$d 个上传任务</item>
+    </plurals>
+    <plurals name="plural_transfers_finished">
+        <item quantity="other">已完成 %1$d 项传输</item>
+    </plurals>
+    <plurals name="plural_downloads_queued">
+        <item quantity="other">已加入 %1$d 项下载</item>
+    </plurals>
+    <plurals name="plural_failed_count">
+        <item quantity="other">失败 %1$d</item>
+    </plurals>
+    <plurals name="plural_cancel_all_message">
+        <item quantity="other">正在进行的 %1$d 项传输会被取消。</item>
+    </plurals>
+    <plurals name="plural_finished_success">
+        <item quantity="other">%1$d 项成功</item>
+    </plurals>
+    <plurals name="plural_finished_failure">
+        <item quantity="other">%1$d 项失败</item>
+    </plurals>
+    <plurals name="plural_incomplete">
+        <item quantity="other">有 %1$d 项未完成，请刷新后重试</item>
+    </plurals>
+    <plurals name="plural_download_target_failed">
+        <item quantity="other">有 %1$d 个项目无法在所选文件夹中创建</item>
+    </plurals>
+    <plurals name="plural_upload_conflicts">
+        <item quantity="other">当前文件夹已有 %1$d 个同名项目：</item>
+    </plurals>
+    <plurals name="plural_trash_selected">
+        <item quantity="other">所选的 %1$d 项将移到 iCloud 的「最近删除」，可在「最近删除」中恢复或永久删除。</item>
+    </plurals>
+    <plurals name="plural_replace_partial">
+        <item quantity="other">有 %1$d 个同名项目未能移入最近删除，已停止上传</item>
+    </plurals>
+    <string name="shared_upload_title">来自其他应用的上传</string>
+    <plurals name="shared_upload_message">
+        <item quantity="other">将上传 %1$d 个文件到「%2$s」。</item>
+    </plurals>
+    <string name="update_title">发现新版本 %1$s</string>
+    <string name="update_message">从 GitHub Releases 下载新版本。</string>
+    <string name="update_view">查看</string>
+    <string name="update_later">稍后</string>
+</resources>

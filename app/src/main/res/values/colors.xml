@@ -1,0 +1,11 @@
+<resources>
+    <color name="cirrus_launcher_background">#39C5BB</color>
+    <color name="cirrus_brand">#39C5BB</color>
+    <color name="cirrus_background">#F7F9FC</color>
+    <color name="cirrus_background_dark">#0F1318</color>
+
+    <!-- Splash screen, shared by the platform splash and the Compose restoring screen so the
+         hand-off between them is invisible. Overridden in values-night. -->
+    <color name="cirrus_splash_background">#39C5BB</color>
+    <color name="cirrus_splash_icon">#FFFFFF</color>
+</resources>
