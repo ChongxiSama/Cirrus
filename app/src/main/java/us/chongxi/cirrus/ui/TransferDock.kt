@@ -7,6 +7,8 @@ package us.chongxi.cirrus.ui
 
 import android.content.Context
 import android.text.format.Formatter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,27 +18,28 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -72,7 +78,7 @@ internal fun TransferDock(state: CirrusState, model: CirrusViewModel) {
     val measured = active.filter { (it.total ?: 0L) > 0L }
     val total = measured.sumOf { it.total ?: 0L }
     val doneBytes = measured.sumOf { it.done.coerceIn(0L, it.total ?: 0L) }
-    val progress = if (total > 0L) (doneBytes.toFloat() / total).coerceIn(0f, 1f) else null
+    val progress = if (measured.size == active.size) transferProgress(doneBytes, total) else null
     val colors = MaterialTheme.colorScheme
     val failedOnly = active.isEmpty() && failed.isNotEmpty()
     val container = if (failedOnly) colors.errorContainer else colors.surfaceContainerHigh
@@ -86,15 +92,8 @@ internal fun TransferDock(state: CirrusState, model: CirrusViewModel) {
         ) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    if (active.isNotEmpty()) {
-                        if (progress == null) LoadingIndicator(Modifier.size(32.dp))
-                        else ContainedLoadingIndicator(progress = { progress }, modifier = Modifier.size(40.dp))
-                    } else {
-                        Icon(
-                            if (failed.isNotEmpty()) Icons.Rounded.Warning else Icons.Rounded.Check,
-                            null, tint = content, modifier = Modifier.size(28.dp),
-                        )
-                    }
+                    val icon = if (failedOnly) Icons.Rounded.Warning else batchIcon(active)
+                    Icon(icon, null, tint = content, modifier = Modifier.size(24.dp))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -116,6 +115,9 @@ internal fun TransferDock(state: CirrusState, model: CirrusViewModel) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (active.isNotEmpty()) {
+                        TransferProgressBar(progress, Modifier.fillMaxWidth().padding(top = 5.dp))
+                    }
                 }
                 Icon(CirrusIcons.ChevronRight, null, tint = content, modifier = Modifier.size(20.dp))
             }
@@ -166,6 +168,11 @@ private fun TransferSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var confirmCancel by remember { mutableStateOf(false) }
+    // Batches with live or failed work open by default; completed history stays folded. The user
+    // can still collapse a running batch without it springing open again.
+    var collapsedBatches by remember { mutableStateOf(emptySet<Long>()) }
+    var manuallyExpanded by remember { mutableStateOf(emptySet<Long>()) }
+    val batches = (active + failed + done).groupBy { it.batch }.toSortedMap(compareByDescending { it })
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -196,22 +203,57 @@ private fun TransferSheet(
                             )
                         }
                     }
-                    if (active.isNotEmpty()) {
-                        item { SectionLabel(stringResource(R.string.transfer_section_active)) }
-                        items(active, key = { it.id }) { job ->
-                            TransferRow(job, model, active.any { it.rootId == job.id })
+                    batches.entries.forEachIndexed { batchIndex, (batch, jobs) ->
+                        if (batchIndex > 0) {
+                            item(key = "gap-$batch") { Spacer(Modifier.height(10.dp)) }
                         }
-                    }
-                    if (failed.isNotEmpty()) {
-                        item { SectionLabel(stringResource(R.string.transfer_section_failed)) }
-                        items(failed, key = { it.id }) { job ->
-                            TransferRow(job, model, active.any { it.rootId == job.id })
-                        }
-                    }
-                    if (done.isNotEmpty()) {
-                        item { SectionLabel(stringResource(R.string.transfer_section_done)) }
-                        items(done.take(20), key = { it.id }) { job ->
-                            TransferRow(job, model, active.any { it.rootId == job.id })
+                        // A one-file batch is its own task: a group header above it would only repeat
+                        // the same file name and progress.
+                        if (jobs.size <= 1) {
+                            val job = jobs.first()
+                            item(key = job.id) {
+                                TransferRow(
+                                    job = job,
+                                    model = model,
+                                    hasActiveChildren = active.any { it.rootId == job.id },
+                                    index = 0,
+                                    count = 1,
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        } else {
+                            val autoExpand = jobs.any { it.active || it.status == TransferStatus.FAILED }
+                            val expanded = if (batch in collapsedBatches) false else autoExpand || batch in manuallyExpanded
+                            item(key = "batch-$batch") {
+                                BatchHeader(
+                                    jobs = jobs,
+                                    expanded = expanded,
+                                    onToggle = {
+                                        if (expanded) {
+                                            collapsedBatches = collapsedBatches + batch
+                                            manuallyExpanded = manuallyExpanded - batch
+                                        } else {
+                                            manuallyExpanded = manuallyExpanded + batch
+                                            collapsedBatches = collapsedBatches - batch
+                                        }
+                                    },
+                                    onRetry = { model.retryTransferBatch(batch) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                            if (expanded) {
+                                itemsIndexed(jobs, key = { _, job -> job.id }) { index, job ->
+                                    TransferRow(
+                                        job = job,
+                                        model = model,
+                                        hasActiveChildren = active.any { it.rootId == job.id },
+                                        index = index,
+                                        count = jobs.size,
+                                        nested = true,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
                         }
                     }
                     if (failed.isNotEmpty() || done.isNotEmpty()) {
@@ -256,49 +298,206 @@ private fun TransferSheet(
     }
 }
 
+/** One batch of transfers: an expandable summary block plus its file rows. */
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp),
+private fun BatchHeader(
+    jobs: List<TransferJob>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val failedCount = jobs.count { it.status == TransferStatus.FAILED }
+    val doneCount = jobs.count { it.status == TransferStatus.DONE }
+    val finished = doneCount == jobs.size
+    val inProgress = jobs.any { it.active }
+    val progress = when {
+        finished -> 1f
+        jobs.all { (it.total ?: 0L) > 0L } -> {
+            val total = jobs.sumOf { it.total ?: 0L }
+            val transferred = jobs.sumOf {
+                val size = it.total ?: 0L
+                if (it.status == TransferStatus.DONE) size else it.done.coerceIn(0L, size)
+            }
+            transferProgress(transferred, total)
+        }
+        else -> null
+    }
+    val percent = progress?.let { (it * 100).toInt() }
+    val icon = batchIcon(jobs)
+    val chevron by animateFloatAsState(if (expanded) 90f else 0f, tween(200), label = "batchChevron")
+    val summary = buildString {
+        append(stringResource(R.string.transfer_batch_summary, doneCount, jobs.size))
+        if (failedCount > 0) {
+            append(" · ")
+            append(stringResource(R.string.transfer_batch_failed, failedCount))
+        }
+    }
+    val statusColor = when {
+        failedCount > 0 -> MaterialTheme.colorScheme.error
+        finished -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    SegmentedListItem(
+        onClick = onToggle,
+        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = modifier,
+        leadingContent = {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon, null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        },
+        content = {
+            Text(
+                jobs.first().folderName.ifBlank { stringResource(R.string.icloud_drive_root) },
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = statusColor)
+                if (inProgress || finished) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TransferProgressBar(progress, Modifier.weight(1f))
+                        if (percent != null) {
+                            Text(
+                                stringResource(R.string.transfer_percent, percent),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (failedCount > 0) {
+                    IconButton(onClick = onRetry) {
+                        Icon(Icons.Rounded.Refresh, stringResource(R.string.transfer_retry_failed))
+                    }
+                }
+                Icon(
+                    CirrusIcons.ChevronRight, null,
+                    modifier = Modifier.size(20.dp).rotate(chevron),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
     )
 }
 
 @Composable
-private fun TransferRow(job: TransferJob, model: CirrusViewModel, hasActiveChildren: Boolean) {
+private fun TransferRow(
+    job: TransferJob,
+    model: CirrusViewModel,
+    hasActiveChildren: Boolean,
+    index: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+    nested: Boolean = false,
+) {
     val context = LocalContext.current
     val icon = when (job.kind) {
         TransferKind.UPLOAD, TransferKind.FOLDER_UPLOAD -> CirrusIcons.Upload
         TransferKind.DOWNLOAD, TransferKind.FOLDER_DOWNLOAD -> CirrusIcons.Download
         TransferKind.PREVIEW -> CirrusIcons.File
     }
-    ListItem(
-        headlineContent = {
-            Text(title(job, context), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val failed = job.status == TransferStatus.FAILED
+    val running = job.status == TransferStatus.RUNNING
+    val done = job.status == TransferStatus.DONE
+    val progress = when {
+        done -> 1f
+        running -> transferProgress(job.done, job.total)
+        else -> null
+    }
+    val percent = job.total?.takeIf { it > 0L }?.let { (job.done * 100 / it).toInt() }
+    val summary = detail(job, context)
+    val cancellable = job.status == TransferStatus.QUEUED || running || hasActiveChildren
+    SegmentedListItem(
+        shapes = if (nested) ListItemDefaults.segmentedShapes(index = 0, count = 1)
+        else ListItemDefaults.segmentedShapes(index, count),
+        // A nested row sits on the sheet itself and is indented under its batch, so parent and
+        // child never read as siblings.
+        colors = if (nested) {
+            ListItemDefaults.colors(containerColor = Color.Transparent)
+        } else {
+            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        },
+        contentPadding = if (nested) {
+            PaddingValues(start = 52.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+        } else {
+            ListItemDefaults.ContentPadding
+        },
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        leadingContent = {
+            if (nested) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            } else {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                }
+            }
+        },
+        content = {
+            Text(
+                title(job, context),
+                style = if (nested) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         },
         supportingContent = {
-            Text(detail(job, context), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        leadingContent = {
-            Box(
-                Modifier.size(40.dp).clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (summary.isNotEmpty()) {
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (running || done) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TransferProgressBar(progress, Modifier.weight(1f))
+                        if (percent != null) {
+                            Text(
+                                stringResource(R.string.transfer_percent, percent),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         },
         trailingContent = {
-            Row {
-                if (job.status == TransferStatus.FAILED) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (failed) {
                     IconButton(onClick = { model.retryTransfer(job.id) }) {
                         Icon(Icons.Rounded.Refresh, stringResource(R.string.action_retry))
                     }
                 }
-                val cancellable = job.status == TransferStatus.QUEUED || job.status == TransferStatus.RUNNING ||
-                    hasActiveChildren
                 if (cancellable) {
                     IconButton(onClick = { model.cancelTransfer(job.id) }) {
                         Icon(Icons.Rounded.Close, stringResource(R.string.transfer_cancel))
@@ -306,8 +505,25 @@ private fun TransferRow(job: TransferJob, model: CirrusViewModel, hasActiveChild
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth(),
     )
+}
+
+private fun batchIcon(jobs: List<TransferJob>): ImageVector = when {
+    jobs.all { it.kind == TransferKind.UPLOAD || it.kind == TransferKind.FOLDER_UPLOAD } -> CirrusIcons.Upload
+    jobs.all { it.kind == TransferKind.PREVIEW } -> CirrusIcons.File
+    else -> CirrusIcons.Download
+}
+
+private fun transferProgress(done: Long, total: Long?): Float? =
+    total?.takeIf { it > 0L }?.let { (done.toFloat() / it).coerceIn(0f, 1f) }
+
+@Composable
+private fun TransferProgressBar(progress: Float?, modifier: Modifier) {
+    if (progress == null) {
+        LinearWavyProgressIndicator(modifier)
+    } else {
+        LinearWavyProgressIndicator(progress = { progress }, modifier = modifier)
+    }
 }
 
 private fun title(job: TransferJob, context: Context): String = when (job.kind) {
@@ -325,7 +541,6 @@ private fun detail(job: TransferJob, context: Context): String = when {
         context.getString(R.string.transfer_status_planning)
     job.kind == TransferKind.PREVIEW -> context.getString(R.string.transfer_preview)
     else -> {
-        val percent = job.total?.takeIf { it > 0L }?.let { (job.done * 100 / it).toInt() }
         val size = job.total?.takeIf { it > 0L }?.let { total ->
             context.getString(
                 R.string.transfer_progress_size,
@@ -341,7 +556,7 @@ private fun detail(job: TransferJob, context: Context): String = when {
         val eta = job.etaMillis?.let { remaining ->
             context.getString(R.string.transfer_remaining, formatDuration(remaining))
         }
-        listOfNotNull(percent?.let { context.getString(R.string.transfer_percent, it) }, size, speed, eta).joinToString(" · ")
+        listOfNotNull(size, speed, eta).joinToString(" · ")
     }
 }
 

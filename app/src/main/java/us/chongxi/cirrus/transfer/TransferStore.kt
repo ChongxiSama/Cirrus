@@ -5,6 +5,8 @@ import org.json.JSONObject
 import us.chongxi.cirrus.api.DriveItem
 import us.chongxi.cirrus.data.optLongOrNull
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 internal class TransferStore(private val file: File) {
     internal data class Payload(val nextId: Long, val jobs: List<TransferJob>)
@@ -27,13 +29,12 @@ internal class TransferStore(private val file: File) {
             .put("jobs", JSONArray().apply { payload.jobs.forEach { put(writeJob(it)) } })
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, "${file.name}.tmp")
-        runCatching {
+        try {
             temp.writeText(json.toString())
-            if (!temp.renameTo(file)) {
-                file.delete()
-                check(temp.renameTo(file))
-            }
-        }.onFailure { temp.delete() }
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+        }
     }
 
     private fun writeJob(job: TransferJob) = JSONObject().apply {
@@ -114,6 +115,7 @@ internal class TransferStore(private val file: File) {
         item.etag?.let { put("etag", it) }
         item.modifiedAt?.let { put("modifiedAt", it) }
         item.extension?.let { put("extension", it) }
+        item.shareId?.let { put("shareID", JSONObject(it)) }
     }
 
     private fun readItem(json: JSONObject) = DriveItem(
@@ -126,5 +128,6 @@ internal class TransferStore(private val file: File) {
         etag = json.optString("etag").takeIf(String::isNotBlank),
         modifiedAt = json.optLongOrNull("modifiedAt"),
         extension = json.optString("extension").takeIf(String::isNotBlank),
+        shareId = json.optJSONObject("shareID")?.toString(),
     )
 }

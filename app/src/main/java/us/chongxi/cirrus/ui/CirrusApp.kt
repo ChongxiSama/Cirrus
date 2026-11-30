@@ -321,10 +321,6 @@ private fun LoginForm(state: CirrusState, model: CirrusViewModel) {
             }
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.login_title), style = MaterialTheme.typography.titleLargeEmphasized)
-            Text(
-                stringResource(R.string.login_description),
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-            )
             OutlinedTextField(
                 account, { account = it }, label = { Text(stringResource(R.string.login_account_label)) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -366,14 +362,6 @@ private fun LoginForm(state: CirrusState, model: CirrusViewModel) {
                 }
                 Text(stringResource(if (busy) R.string.login_submitting else R.string.login_submit))
             }
-            Text(
-                stringResource(R.string.login_footnote),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-            )
-            Text(
-                stringResource(R.string.login_unofficial),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-            )
         }
     }
 }

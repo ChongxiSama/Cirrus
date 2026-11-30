@@ -16,9 +16,7 @@
     <string name="storage_loading">Loading storage…</string>
     <string name="storage_unavailable">Storage details are unavailable right now</string>
     <string name="storage_used_total">%1$s used of %2$s</string>
-    <string name="storage_free">%1$s free</string>
     <string name="storage_over_by">%1$s over quota</string>
-    <string name="storage_row">%1$s · %2$d%%</string>
     <string name="storage_less_than_one">&lt;1%</string>
     <string name="storage_other">Other</string>
     <string name="storage_media_photos">Photos</string>
@@ -27,6 +25,7 @@
     <string name="storage_media_messages">Messages</string>
     <string name="storage_media_docs">Documents</string>
     <string name="storage_family">Family sharing</string>
+    <string name="storage_free_label">Available</string>
     <string name="storage_family_shared">You share these %1$s with your family</string>
     <string name="storage_family_member">Family member</string>
     <string name="storage_show_all">Show all %1$d</string>
@@ -42,8 +41,6 @@
     <string name="settings_section_general">General</string>
     <string name="settings_section_storage">Storage</string>
     <string name="settings_section_account">Account</string>
-    <string name="settings_appearance_support">Light, dark, or follow the system</string>
-    <string name="settings_language_support">Applies to the whole app</string>
     <string name="settings_clear_cache">Clear cache</string>
     <string name="language_system">System</string>
     <string name="language_zh">中文</string>
@@ -73,15 +70,12 @@
     <!-- Login -->
     <string name="login_brand_tagline">iCloud Drive for Android</string>
     <string name="login_title">Sign in to Apple</string>
-    <string name="login_description">Browse, upload and download iCloud Drive files directly. Credentials go straight to Apple and are never stored.</string>
     <string name="login_account_label">Apple Account</string>
     <string name="login_password_label">Password</string>
     <string name="login_submit">Sign in</string>
     <string name="login_submitting">Signing in…</string>
     <string name="login_show_password">Show password</string>
     <string name="login_hide_password">Hide password</string>
-    <string name="login_footnote">Your session is encrypted with the Android Keystore on this device. Sign out any time to erase it.</string>
-    <string name="login_unofficial">Cirrus is a third-party client built on Apple\'s undocumented web interfaces. Features may stop working when Apple changes them.</string>
 
     <!-- Two-factor verification -->
     <string name="verify_title">Two-factor authentication</string>
@@ -184,7 +178,7 @@
     <string name="fab_upload">Upload file</string>
     <string name="fab_new_folder">New folder</string>
     <string name="upload_unnamed">Uploaded file</string>
-    <string name="search_placeholder">Search %1$s</string>
+    <string name="search_placeholder">Search this folder</string>
     <string name="files_partial_notice">Only some items returned by Apple are shown. Refresh to complete the list.</string>
     <string name="files_partial_progress">Showing %1$d of %2$d items. Apple exposes no continuation, so a refresh may fill in more.</string>
 
@@ -471,6 +465,7 @@
         <item quantity="other">%1$d matching items could not be moved to Recently Deleted, so the upload stopped</item>
     </plurals>
     <string name="shared_upload_title">Upload from another app</string>
+    <string name="shared_read_only">Shared folders are read-only in this version.</string>
     <plurals name="shared_upload_message">
         <item quantity="one">%1$d file will be uploaded to “%2$s”.</item>
         <item quantity="other">%1$d files will be uploaded to “%2$s”.</item>
@@ -479,4 +474,37 @@
     <string name="update_message">Download the new version from GitHub Releases.</string>
     <string name="update_view">View</string>
     <string name="update_later">Later</string>
+    <string name="upload_apply_to_all">Apply to all</string>
+    <string name="upload_skip_conflict">Skip</string>
+    <string name="transfer_batch_summary">%1$d/%2$d completed</string>
+    <string name="transfer_batch_failed">%1$d failed</string>
+    <string name="transfer_retry_failed">Retry failed</string>
+    <string name="search_cloud_folders">Search all of iCloud Drive</string>
+    <string name="search_use_current">This folder</string>
+    <string name="search_use_cloud">All of iCloud Drive</string>
+    <string name="preview_open_external">Open in another app</string>
+    <string name="preview_share">Share</string>
+    <string name="preview_media_failed">This file could not be previewed</string>
+    <string name="preview_play">Play</string>
+    <string name="preview_pause">Pause</string>
+    <string name="view_list">List view</string>
+    <string name="view_grid">Grid view</string>
+    <string name="preview_back_ten">Back 10 s</string>
+    <string name="preview_forward_ten">Ahead 10 s</string>
+    <string name="preview_audio_busy">Audio is temporarily unavailable. Try again.</string>
+    <string name="search_open_location">Open containing folder</string>
+    <string name="preview_preparing">Downloading preview…</string>
+    <string name="search_submit_cloud">Search iCloud Drive</string>
+    <string name="search_cloud_hint">Enter a filename and tap Search to scan iCloud Drive folders.</string>
+    <string name="search_cloud_running">Searching · %1$d folders checked</string>
+    <string name="search_cloud_incomplete">Some folders could not be read completely. Results may be incomplete.</string>
+    <string name="search_cloud_complete">Search complete · %1$d folders checked</string>
+    <string name="account_photo_description">Account photo</string>
+    <string name="library_shared_title">Shared</string>
+    <string name="library_shared_by_me">Shared by me</string>
+    <string name="library_shared_with_me">Shared with me</string>
+    <string name="library_empty_shared_by_me">You have not shared any files or folders</string>
+    <string name="library_empty_shared_with_me">No files or folders have been shared with you</string>
+    <string name="drive_browse_files">Browse files</string>
+    <string name="drive_browse_hint">View, upload and organize your files</string>
 </resources>

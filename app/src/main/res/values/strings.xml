@@ -16,9 +16,7 @@
     <string name="storage_loading">正在读取存储信息…</string>
     <string name="storage_unavailable">暂时无法读取存储信息</string>
     <string name="storage_used_total">已用 %1$s / 共 %2$s</string>
-    <string name="storage_free">剩余 %1$s</string>
     <string name="storage_over_by">超出配额 %1$s</string>
-    <string name="storage_row">%1$s · %2$d%%</string>
     <string name="storage_less_than_one">&lt;1%</string>
     <string name="storage_other">其他</string>
     <string name="storage_media_photos">照片</string>
@@ -27,9 +25,10 @@
     <string name="storage_media_messages">信息</string>
     <string name="storage_media_docs">文稿</string>
     <string name="storage_family">家庭共享</string>
+    <string name="storage_free_label">可用空间</string>
     <string name="storage_family_shared">你和家人共用这 %1$s</string>
     <string name="storage_family_member">家庭成员</string>
-    <string name="storage_show_all">显示全部 %1$d 位</string>
+    <string name="storage_show_all">显示全部 %1$d 项</string>
     <string name="storage_show_less">收起</string>
     <string name="storage_updated">更新于 %1$s</string>
     <string name="storage_never_updated">尚未更新</string>
@@ -42,8 +41,6 @@
     <string name="settings_section_general">通用</string>
     <string name="settings_section_storage">存储</string>
     <string name="settings_section_account">账户</string>
-    <string name="settings_appearance_support">浅色、深色或跟随系统</string>
-    <string name="settings_language_support">应用到整个应用</string>
     <string name="settings_clear_cache">清除缓存</string>
     <string name="language_system">跟随系统</string>
     <string name="language_zh">中文</string>
@@ -73,15 +70,12 @@
     <!-- Login -->
     <string name="login_brand_tagline">iCloud 云盘 for Android</string>
     <string name="login_title">登录 Apple 账户</string>
-    <string name="login_description">直接浏览、上传和下载 iCloud 云盘文件。登录请求直达 Apple，密码与验证码不会保存。</string>
     <string name="login_account_label">Apple 账户</string>
     <string name="login_password_label">账户密码</string>
     <string name="login_submit">登录</string>
     <string name="login_submitting">登录中…</string>
     <string name="login_show_password">显示密码</string>
     <string name="login_hide_password">隐藏密码</string>
-    <string name="login_footnote">会话使用 Android Keystore 加密保存在本机，可随时退出清除。</string>
-    <string name="login_unofficial">Cirrus 是第三方客户端，使用 Apple 未公开的 Web 接口，功能可能随 Apple 变更而失效。</string>
 
     <!-- Two-factor verification -->
     <string name="verify_title">双重认证</string>
@@ -184,7 +178,7 @@
     <string name="fab_upload">上传文件</string>
     <string name="fab_new_folder">新建文件夹</string>
     <string name="upload_unnamed">上传文件</string>
-    <string name="search_placeholder">搜索 %1$s</string>
+    <string name="search_placeholder">搜索此文件夹</string>
     <string name="files_partial_notice">当前仅显示 Apple 返回的部分项目，刷新后可能补全</string>
     <string name="files_partial_progress">已显示 %1$d / 共 %2$d 项；Apple 未提供续页接口，刷新后可能补全</string>
 
@@ -450,6 +444,7 @@
         <item quantity="other">有 %1$d 个同名项目未能移入最近删除，已停止上传</item>
     </plurals>
     <string name="shared_upload_title">来自其他应用的上传</string>
+    <string name="shared_read_only">共享文件夹暂不支持修改</string>
     <plurals name="shared_upload_message">
         <item quantity="other">将上传 %1$d 个文件到「%2$s」。</item>
     </plurals>
@@ -457,4 +452,38 @@
     <string name="update_message">从 GitHub Releases 下载新版本。</string>
     <string name="update_view">查看</string>
     <string name="update_later">稍后</string>
+    <string name="upload_apply_to_all">应用到全部</string>
+    <string name="upload_skip_conflict">跳过</string>
+    <string name="transfer_batch_summary">已完成 %1$d/%2$d</string>
+    <string name="transfer_batch_failed">失败 %1$d</string>
+    <string name="transfer_retry_failed">重试失败项</string>
+    <string name="search_cloud_folders">搜索整个云盘</string>
+    <string name="search_use_current">当前文件夹</string>
+    <string name="search_use_cloud">整个云盘</string>
+    <string name="preview_open_external">用其他应用打开</string>
+    <string name="preview_share">分享</string>
+    <string name="preview_media_failed">无法预览此文件</string>
+    <string name="preview_play">播放</string>
+    <string name="preview_pause">暂停</string>
+    <string name="view_list">列表视图</string>
+    <string name="view_grid">网格视图</string>
+    <string name="preview_back_ten">后退 10 秒</string>
+    <string name="preview_forward_ten">前进 10 秒</string>
+    <string name="preview_audio_busy">音频暂时无法播放，请重试。</string>
+    <string name="search_open_location">定位到目录</string>
+    <string name="preview_preparing">正在下载预览文件…</string>
+    <string name="search_submit_cloud">开始搜索云盘</string>
+    <string name="search_cloud_hint">输入文件名，然后点搜索。Cirrus 会逐个读取云盘目录。</string>
+    <string name="search_cloud_running">正在搜索，已检查 %1$d 个目录</string>
+    <string name="search_cloud_incomplete">有些目录无法完整读取，结果可能不全。</string>
+    <string name="search_cloud_complete">搜索完成，已检查 %1$d 个目录</string>
+    <string name="account_photo_description">账户头像</string>
+    <string name="library_shared_title">已共享</string>
+    <string name="library_shared_by_me">我共享的</string>
+    <string name="library_shared_with_me">与我共享的</string>
+    <string name="library_empty_shared_by_me">你还没有共享文件或文件夹</string>
+    <string name="library_empty_shared_with_me">还没有人与你共享文件或文件夹</string>
+    <string name="drive_browse_files">浏览文件</string>
+    <string name="drive_browse_hint">查看、上传和整理你的文件</string>
+    <string name="drive_home_title" translatable="false">iCloud Drive</string>
 </resources>

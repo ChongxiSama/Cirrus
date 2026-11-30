@@ -30,7 +30,7 @@ internal data class TrustedPhone(val id: Int, val label: String)
 internal data class AuthChallenge(val phones: List<TrustedPhone>, val securityKeyRequired: Boolean, val hasTrustedDevices: Boolean = false)
 internal data class DriveItem(val id: String, val name: String, val folder: Boolean, val size: Long?,
     val documentId: String, val zone: String, val etag: String? = null, val modifiedAt: Long? = null,
-    val extension: String? = null)
+    val extension: String? = null, val shareId: String? = null)
 internal data class DriveFolder(val id: String, val items: List<DriveItem>, val complete: Boolean,
     val documentId: String?, val zone: String, val expectedCount: Long? = null)
 /** A paged read of one of the Drive web lists (`favorites`, `recentDocs`, `sharedByMe`, `sharedToMe`). */
@@ -38,6 +38,8 @@ internal data class DriveListPage(val items: List<DriveItem>, val nextPage: Stri
 internal enum class DriveListKind(val path: String, val limit: Int) {
     FAVORITES("favorites", 10),
     RECENT("recentDocs", 50),
+    SHARED_BY_ME("sharedByMe", 50),
+    SHARED_WITH_ME("sharedToMe", 50),
 }
 internal data class StorageCategory(val key: String, val label: String, val bytes: Long, val color: String? = null)
 internal data class FamilyMember(val name: String, val bytes: Long)
@@ -139,7 +141,7 @@ internal object DriveParser {
     internal val ITEM_ORDER: Comparator<DriveItem> =
         compareByDescending<DriveItem> { it.folder }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
 
-    fun folder(json: String): DriveFolder {
+    fun folder(json: String, shareId: String? = null): DriveFolder {
         val array = JSONArray(json)
         if (array.length() == 0) throw AppleApiException(0, "Apple 未返回文件夹数据", ApiFailure.FOLDER_DATA)
         val data = array.getJSONObject(0)
@@ -150,7 +152,7 @@ internal object DriveParser {
             ?: throw AppleApiException(0, "Apple 未返回目录列表，可能需要批准数据访问", ApiFailure.FOLDER_DATA)
         val expected = if (data.has("numberOfItems") && !data.isNull("numberOfItems")) data.optLong("numberOfItems") else null
         return DriveFolder(data.getString("drivewsid"), (0 until items.length()).map { i ->
-            item(items.getJSONObject(i))
+            item(items.getJSONObject(i), shareId)
         }.sortedWith(ITEM_ORDER),
             !data.optBoolean("partialData", false) && status != "MORE_AVAILABLE" &&
                 (expected == null || expected <= items.length()),
@@ -162,7 +164,7 @@ internal object DriveParser {
 
     private val FOLDER_TYPES = listOf("FOLDER", "APP_LIBRARY", "SHARED_FOLDER", "FOLDER_IN_SHARED_FOLDER")
 
-    private fun item(item: JSONObject): DriveItem {
+    private fun item(item: JSONObject, inheritedShareId: String? = null): DriveItem {
         val id = item.getString("drivewsid")
         val ext = item.optString("extension")
         val name = item.optString("name").ifBlank { "—" }
@@ -173,7 +175,7 @@ internal object DriveParser {
             item.optString("zone").ifBlank { id.split("::").getOrNull(1) ?: "com.apple.CloudDocs" },
             item.optString("etag").takeIf { !item.isNull("etag") && it.isNotBlank() },
             dateMillis(item, "dateModified") ?: dateMillis(item, "dateChanged"),
-            ext.takeIf(String::isNotBlank))
+            ext.takeIf(String::isNotBlank), item.optJSONObject("shareID")?.toString() ?: inheritedShareId)
     }
 
     /**
@@ -220,7 +222,7 @@ internal object DriveParser {
         val items = (0 until array.length()).mapNotNull { index ->
             array.optJSONObject(index)?.let { unifiedItem(it, foldersEndpoint = false) }
         }
-        val marker = root.optString("continuationMarker").takeIf(String::isNotBlank)
+        val marker = root.optString("continuationMarker").takeIf { it.isNotBlank() && it != "null" }
         return DriveListPage(items, marker)
     }
 
@@ -246,6 +248,7 @@ internal object DriveParser {
             etag = entry.optString("etag").takeIf { !entry.isNull("etag") && it.isNotBlank() && it != "null" },
             modifiedAt = dateMillis(entry, "dateModified") ?: dateMillis(entry, "dateChanged"),
             extension = ext.takeIf(String::isNotBlank),
+            shareId = entry.optJSONObject("shareID")?.toString(),
         )
     }
 
@@ -587,11 +590,19 @@ internal class ICloudClient(private val context: Context?, private val http: App
         throw AppleApiException(0, "等待 Apple 数据授权超时，可点击刷新重试", ApiFailure.DRIVE_TIMEOUT)
     }
 
-    suspend fun listFolder(id: String): DriveFolder = withContext(Dispatchers.IO) {
+    suspend fun listFolder(id: String, shareId: String? = null): DriveFolder = withContext(Dispatchers.IO) {
         withSession {
-            val body = JSONArray().put(JSONObject().put("drivewsid", id).put("partialData", false).put("includeHierarchy", true))
+            val request = JSONObject().put("drivewsid", id).put("partialData", false)
+            if (shareId != null) request.put("shareID", JSONObject(shareId))
+            else request.put("includeHierarchy", true)
+            val body = JSONArray().put(request)
+            val scope = if (id == ROOT) "root" else "child"
+            http.diagnostics.event(
+                "POST", "drivews", "/retrieveItemDetailsInFolders",
+                "scope=$scope shared=" + (shareId != null),
+            )
             val result = driveResponse("retrieveItemDetailsInFolders", body.toString())
-            var folder = DriveParser.folder(result.text)
+            var folder = DriveParser.folder(result.text, shareId)
             // Apple exposes no continuation cursor for folder listings. When the primary response says
             // it is partial, ask the web's own enumerate endpoint for both kinds with a much larger
             // limit and merge. This cannot reach past the server's own cap, but it does recover folders
@@ -703,7 +714,7 @@ internal class ICloudClient(private val context: Context?, private val http: App
             ensureServices()
             val response = http.request(accountUrl("setup/ws/1/storageUsageInfo"), "POST")
             if (response.status !in 200..299) null else StorageParser.parse(response.json())
-        }.getOrNull()
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
     }
 
     /** The web app resolves quota calls against the discovered `account` service; fall back to the
@@ -724,7 +735,7 @@ internal class ICloudClient(private val context: Context?, private val http: App
         runCatching {
             ensureServices()
             meCardPhotoBytes() ?: familyPhotoBytes()
-        }.getOrNull()
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
     }
 
     private suspend fun meCardPhotoBytes(): ByteArray? {
@@ -736,7 +747,7 @@ internal class ICloudClient(private val context: Context?, private val http: App
         val response = try {
             withSession {
                 http.request(
-                    AppleHttp.query("$base/co/mecard", params() + mapOf("locale" to "en_US", "includePhotos" to "true")),
+                    AppleHttp.query("$base/co/mecard/", params()),
                     "GET",
                 ).also { it.check() }
             }
@@ -939,9 +950,12 @@ internal class ICloudClient(private val context: Context?, private val http: App
     suspend fun listDrive(kind: DriveListKind, nextPage: String? = null): DriveListPage =
         withContext(Dispatchers.IO) {
             withSession {
-                // The web sends only these two parameters; the account's dsid/clientId are not
-                // part of the list request.
-                val query = mapOf("limit" to kind.limit.toString(), "unified_format" to "true") +
+                val listParams = if (kind == DriveListKind.SHARED_BY_ME || kind == DriveListKind.SHARED_WITH_ME) {
+                    params()
+                } else {
+                    emptyMap()
+                }
+                val query = listParams + mapOf("limit" to kind.limit.toString(), "unified_format" to "true") +
                     (nextPage?.takeIf(String::isNotBlank)?.let { mapOf("nextPage" to it) } ?: emptyMap())
                 val response = http.request(AppleHttp.query("${service("docws")}/ws/_all_/list/enumerate/${kind.path}", query))
                 if (response.status == 304) return@withSession DriveListPage(emptyList(), null)
@@ -999,7 +1013,14 @@ internal class ICloudClient(private val context: Context?, private val http: App
 
     private suspend fun fetchInto(item: DriveItem, progress: (Long, Long) -> Unit, open: () -> OutputStream) {
         withSession {
-            val info = http.request(AppleHttp.query("${service("docws")}/ws/${AppleHttp.encode(item.zone)}/download/by_id", params() + ("document_id" to item.documentId)))
+            val sharedZone = item.shareId?.let { JSONObject(it).optJSONObject("zoneID") }
+            val owner = sharedZone?.optString("ownerRecordName")
+                ?.takeIf { it.isNotBlank() && it != "null" && it != "_defaultOwner" }
+            val zone = sharedZone?.optString("zoneName")?.takeIf { it.isNotBlank() && it != "null" } ?: item.zone
+            val ownerPath = owner?.let { "/" + AppleHttp.encode(it) }.orEmpty()
+            val endpoint = service("docws") + "/ws/" + AppleHttp.encode(zone) + "/download/by_id" + ownerPath
+            http.diagnostics.event("GET", "docws", "/download/by_id", "shared=" + (item.shareId != null) + " owner=" + (owner != null))
+            val info = http.request(AppleHttp.query(endpoint, params() + ("document_id" to item.documentId)))
             info.check()
             val body = info.json()
             val address = body.optJSONObject("data_token")?.optString("url")?.takeIf(String::isNotBlank)

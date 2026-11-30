@@ -3,7 +3,6 @@
 package us.chongxi.cirrus.ui
 
 import android.content.Context
-import android.content.Intent
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,11 +53,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -79,6 +82,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -128,23 +133,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import us.chongxi.cirrus.R
 import us.chongxi.cirrus.api.DriveItem
 import us.chongxi.cirrus.api.ICloudClient
 import us.chongxi.cirrus.transfer.TransferStatus
-import java.io.File
 import java.text.Collator
 import java.text.DateFormat
 import java.util.Calendar
@@ -168,6 +176,13 @@ private object BrowserPreference {
     fun foldersFirst(context: android.content.Context): Boolean =
         prefs(context).getBoolean("folders_first", true)
 
+    fun gridView(context: android.content.Context): Boolean? =
+        prefs(context).takeIf { it.contains("grid_view") }?.getBoolean("grid_view", false)
+
+    fun saveGridView(context: android.content.Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("grid_view", enabled).apply()
+    }
+
     fun saveSort(context: android.content.Context, field: SortField, descending: Boolean) {
         prefs(context).edit().putString("sort", field.name).putBoolean("descending", descending).apply()
     }
@@ -183,20 +198,46 @@ internal fun DriveBrowser(
     state: CirrusState,
     model: CirrusViewModel,
     copyDiagnostics: () -> Unit,
+    navigationActive: Boolean,
+    onBackToMenu: () -> Unit,
 ) {
     val context = LocalContext.current
-    val previewUnavailable = stringResource(R.string.preview_unavailable)
     val directory = state.path.last()
+    val readOnly = directory.shareId != null
     val snackbar = remember { SnackbarHostState() }
     val scrollPositions = rememberSaveableStateHolder()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var searchActive by remember(directory.id) { mutableStateOf(false) }
     var query by remember(directory.id) { mutableStateOf("") }
+    var searchDetails by remember(directory.id) { mutableStateOf<DriveSearchResult?>(null) }
+    var searchCloud by remember(directory.id) { mutableStateOf(true) }
+    val searchFocusManager = LocalFocusManager.current
+    var submittedQuery by remember(directory.id) { mutableStateOf("") }
+    var searchAttempt by remember(directory.id) { mutableIntStateOf(0) }
+    var searchProgress by remember(directory.id, searchCloud, submittedQuery, searchAttempt) {
+        mutableStateOf<DriveSearchProgress?>(null)
+    }
+
+    fun submitCloudSearch() {
+        if (query.isBlank()) return
+        searchFocusManager.clearFocus()
+        submittedQuery = query.trim()
+        searchAttempt++
+    }
+
+    LaunchedEffect(searchActive, searchCloud, submittedQuery, searchAttempt) {
+        val term = submittedQuery
+        if (searchActive && searchCloud && term.isNotEmpty()) {
+            model.searchDrive(term).collect { searchProgress = it }
+        }
+    }
     var selected by remember(directory.id) { mutableStateOf(emptySet<String>()) }
+    var gridPreference by remember(context) { mutableStateOf(BrowserPreference.gridView(context)) }
     var sort by remember { mutableStateOf(BrowserPreference.sort(context)) }
     var descending by remember { mutableStateOf(BrowserPreference.descending(context)) }
     var foldersFirst by remember { mutableStateOf(BrowserPreference.foldersFirst(context)) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var addButtonHeight by remember { mutableIntStateOf(0) }
     var appMenu by remember { mutableStateOf(false) }
     var transferSheet by remember { mutableStateOf(false) }
     var rowMenu by remember(directory.id) { mutableStateOf<String?>(null) }
@@ -237,23 +278,13 @@ internal fun DriveBrowser(
     LaunchedEffect(state.notice) {
         state.notice?.let { snackbar.showSnackbar(it); model.consumeNotice() }
     }
-    // Hand a staged file to whatever app can open it, instead of stranding the user on a properties
-    // sheet for a file they only wanted to look at.
-    LaunchedEffect(state.preview) {
-        val preview = state.preview ?: return@LaunchedEffect
-        val uri = runCatching {
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(preview.path))
-        }.getOrNull()
-        val opened = uri != null && runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, preview.mime)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.isSuccess
-        if (!opened) snackbar.showSnackbar(previewUnavailable)
-        model.consumePreview()
+    val pendingPreview = state.pendingPreview?.let { request ->
+        state.transfers.firstOrNull { it.id == request.id } ?: request
     }
+    if (pendingPreview != null) {
+        PreviewDownloadDialog(pendingPreview) { model.cancelTransfer(pendingPreview.id) }
+    }
+    FilePreview(state, model, snackbar)
     LaunchedEffect(searchActive) {
         if (searchActive) runCatching { searchFocus.requestFocus() }
     }
@@ -261,6 +292,7 @@ internal fun DriveBrowser(
     LaunchedEffect(foldersFirst) { BrowserPreference.saveFoldersFirst(context, foldersFirst) }
 
     val selection = state.items.filter { it.id in selected }
+    val selectionEditable = !readOnly && selection.none { it.shareId != null }
     val downloadTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) {
             model.downloadAll(selection, tree)
@@ -288,6 +320,7 @@ internal fun DriveBrowser(
     fun leaveSearch() {
         searchActive = false
         query = ""
+        submittedQuery = ""
     }
     val fileMenu: @Composable (DriveItem) -> Unit = { item ->
         DropdownMenu(expanded = rowMenu == item.id, onDismissRequest = { rowMenu = null }) {
@@ -296,25 +329,29 @@ internal fun DriveBrowser(
             else DropdownMenuItem(text = { Text(stringResource(R.string.action_download)) },
                 onClick = { rowMenu = null; model.downloadSelection = item; download.launch(item.name) })
             DropdownMenuItem(text = { Text(stringResource(R.string.action_details)) }, onClick = { rowMenu = null; details = item })
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, onClick = { rowMenu = null; rename = item })
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_move)) },
-                onClick = { rowMenu = null; chooseDestination(listOf(item)) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_trash)) }, onClick = { rowMenu = null; trash = listOf(item) })
+            if (!readOnly && item.shareId == null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, onClick = { rowMenu = null; rename = item })
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_move)) },
+                    onClick = { rowMenu = null; chooseDestination(listOf(item)) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_trash)) }, onClick = { rowMenu = null; trash = listOf(item) })
+            }
         }
     }
 
     // Back must never fall through to the Activity while work is running: this used to close the
     // app when the user pressed back during a folder read.
-    BackHandler(enabled = state.busy || menuExpanded || selection.isNotEmpty() || searchActive || state.path.size > 1) {
+    BackHandler(enabled = navigationActive) {
         when {
             menuExpanded -> menuExpanded = false
             selection.isNotEmpty() -> selected = emptySet()
             searchActive -> leaveSearch()
             state.busy -> Unit
-            else -> model.back()
+            state.path.size > 1 -> model.back()
+            else -> onBackToMenu()
         }
     }
 
+    val showGrid = gridPreference ?: (LocalConfiguration.current.screenWidthDp >= 760)
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -338,8 +375,10 @@ internal fun DriveBrowser(
                     title = {
                         TextField(
                             value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text(stringResource(R.string.search_placeholder, directory.name)) },
+                            onValueChange = { query = it; submittedQuery = "" },
+                            placeholder = { Text(stringResource(if (searchCloud) R.string.search_cloud_folders else R.string.search_placeholder)) },
+                            keyboardOptions = KeyboardOptions(imeAction = if (searchCloud) ImeAction.Search else ImeAction.Done),
+                            keyboardActions = KeyboardActions(onSearch = { submitCloudSearch() }),
                             singleLine = true,
                             colors = TextFieldDefaults.colors(
                                 focusedContainerColor = Color.Transparent,
@@ -351,14 +390,20 @@ internal fun DriveBrowser(
                         )
                     },
                     actions = {
+                        if (searchCloud && query.isNotBlank()) {
+                            IconButton(onClick = { submitCloudSearch() }) {
+                                Icon(Icons.Rounded.Search, stringResource(R.string.search_submit_cloud))
+                            }
+                        }
                         if (query.isNotEmpty()) {
+                            val matchCount = if (searchCloud) searchProgress?.matches?.size ?: 0 else rows.size
                             Text(
-                                pluralStringResource(R.plurals.plural_files_matches, rows.size, rows.size),
+                                pluralStringResource(R.plurals.plural_files_matches, matchCount, matchCount),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(end = 6.dp),
                             )
-                            IconButton(onClick = { query = "" }) {
+                            IconButton(onClick = { query = ""; submittedQuery = "" }) {
                                 Icon(Icons.Rounded.Close, stringResource(R.string.cd_clear_query))
                             }
                         }
@@ -384,30 +429,47 @@ internal fun DriveBrowser(
                             selection.isNotEmpty() -> IconButton(onClick = { selected = emptySet() }) {
                                 Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
                             }
-                            state.path.size > 1 -> IconButton(enabled = !state.busy, onClick = model::back) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_parent_folder))
+                            else -> IconButton(
+                                enabled = !state.busy,
+                                onClick = if (state.path.size > 1) model::back else onBackToMenu,
+                            ) {
+                                val label = if (state.path.size > 1) R.string.cd_parent_folder else R.string.cd_back
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(label))
                             }
                         }
                     },
                     actions = {
                         if (selection.isEmpty()) {
-                            IconButton(onClick = { searchActive = true }) {
+                            IconButton(onClick = { searchCloud = true; searchActive = true }) {
                                 Icon(Icons.Rounded.Search, stringResource(R.string.cd_search))
+                            }
+                            IconButton(onClick = { transferSheet = true }) {
+                                Icon(CirrusIcons.Download, stringResource(R.string.menu_transfer_history))
                             }
                             Box {
                                 IconButton(onClick = { appMenu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_more)) }
                                 DropdownMenu(expanded = appMenu, onDismissRequest = { appMenu = false }) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.menu_refresh)) }, enabled = !state.busy,
                                         onClick = { appMenu = false; model.refresh() })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_transfer_history)) },
-                                        onClick = { appMenu = false; transferSheet = true })
                                     HorizontalDivider()
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_recent)) },
-                                        onClick = { appMenu = false; model.openLibrary(LibraryKind.RECENT) })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_favorites)) },
-                                        onClick = { appMenu = false; model.openLibrary(LibraryKind.FAVORITES) })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_trash)) },
-                                        onClick = { appMenu = false; model.openLibrary(LibraryKind.TRASH) })
+                                    if (state.path.size > 1) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.menu_trash)) },
+                                            onClick = { appMenu = false; model.openLibrary(LibraryKind.TRASH) })
+                                        HorizontalDivider()
+                                    }
+                                    listOf(false, true).forEach { grid ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(if (grid) R.string.view_grid else R.string.view_list)) },
+                                            leadingIcon = {
+                                                RadioButton(selected = grid == showGrid, onClick = null)
+                                            },
+                                            onClick = {
+                                                gridPreference = grid
+                                                BrowserPreference.saveGridView(context, grid)
+                                                appMenu = false
+                                            },
+                                        )
+                                    }
                                     HorizontalDivider()
                                     SortField.entries.forEach { field ->
                                         DropdownMenuItem(
@@ -430,38 +492,63 @@ internal fun DriveBrowser(
             }
             }
         },
+        floatingActionButtonPosition = FabPosition.Start,
         floatingActionButton = {
-            if (selection.isEmpty() && !searchActive) {
-                FloatingActionButtonMenu(
-                    expanded = menuExpanded,
-                    button = {
-                        ToggleFloatingActionButton(
-                            checked = menuExpanded,
-                            onCheckedChange = { menuExpanded = it },
-                        ) {
-                            Icon(
-                                Icons.Rounded.Add,
-                                contentDescription = stringResource(if (menuExpanded) R.string.cd_close_menu else R.string.cd_open_menu),
-                                modifier = Modifier.rotate(45f * checkedProgress),
-                            )
-                        }
-                    },
+            val showAdd = selection.isEmpty() && !searchActive && !readOnly
+            val showDock = state.transfers.any { it.active || it.status == TransferStatus.FAILED }
+            // Material 3 places the toggle 16 dp above the bottom of its menu layout.
+            val menuButtonBottomInset = with(LocalDensity.current) { 16.dp.roundToPx() }
+            // The slot starts 16 dp inside Scaffold. Leave room for that offset and the end margin.
+            Row(
+                Modifier.fillMaxWidth().padding(end = 32.dp, bottom = if (selection.isNotEmpty()) 80.dp else 0.dp),
+            ) {
+                Box(
+                    Modifier.weight(1f)
+                        .alignBy { it.measuredHeight / 2 }
+                        .padding(end = if (showAdd && showDock) 12.dp else 0.dp),
                 ) {
-                    FloatingActionButtonMenuItem(
-                        onClick = { menuExpanded = false; pickFile() },
-                        text = { Text(stringResource(R.string.fab_upload)) },
-                        icon = { Icon(CirrusIcons.Upload, null) },
-                    )
-                    FloatingActionButtonMenuItem(
-                        onClick = { menuExpanded = false; uploadFolder.launch(null) },
-                        text = { Text(stringResource(R.string.fab_upload_folder)) },
-                        icon = { Icon(CirrusIcons.Folder, null) },
-                    )
-                    FloatingActionButtonMenuItem(
-                        onClick = { menuExpanded = false; create = true },
-                        text = { Text(stringResource(R.string.fab_new_folder)) },
-                        icon = { Icon(CirrusIcons.NewFolder, null) },
-                    )
+                    Box(Modifier.widthIn(max = 400.dp)) {
+                        TransferDock(state, model)
+                    }
+                }
+                if (showAdd) {
+                    FloatingActionButtonMenu(
+                        modifier = Modifier.alignBy { measured ->
+                            val buttonHeight = addButtonHeight.takeIf { it > 0 }
+                                ?: (measured.measuredHeight - menuButtonBottomInset).coerceAtLeast(0)
+                            measured.measuredHeight - menuButtonBottomInset - buttonHeight / 2
+                        },
+                        expanded = menuExpanded,
+                        button = {
+                            ToggleFloatingActionButton(
+                                modifier = Modifier.onSizeChanged { addButtonHeight = it.height },
+                                checked = menuExpanded,
+                                onCheckedChange = { menuExpanded = it },
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Add,
+                                    contentDescription = stringResource(if (menuExpanded) R.string.cd_close_menu else R.string.cd_open_menu),
+                                    modifier = Modifier.rotate(45f * checkedProgress),
+                                )
+                            }
+                        },
+                    ) {
+                        FloatingActionButtonMenuItem(
+                            onClick = { menuExpanded = false; pickFile() },
+                            text = { Text(stringResource(R.string.fab_upload)) },
+                            icon = { Icon(CirrusIcons.Upload, null) },
+                        )
+                        FloatingActionButtonMenuItem(
+                            onClick = { menuExpanded = false; uploadFolder.launch(null) },
+                            text = { Text(stringResource(R.string.fab_upload_folder)) },
+                            icon = { Icon(CirrusIcons.Folder, null) },
+                        )
+                        FloatingActionButtonMenuItem(
+                            onClick = { menuExpanded = false; create = true },
+                            text = { Text(stringResource(R.string.fab_new_folder)) },
+                            icon = { Icon(CirrusIcons.NewFolder, null) },
+                        )
+                    }
                 }
             }
         },
@@ -566,7 +653,77 @@ internal fun DriveBrowser(
                         }
                     }
                 }
-                PullToRefreshBox(
+                if (searchActive) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = searchCloud,
+                            onClick = { searchCloud = true; selected = emptySet() },
+                            label = { Text(stringResource(R.string.search_use_cloud)) },
+                        )
+                        FilterChip(
+                            selected = !searchCloud,
+                            onClick = { searchCloud = false; submittedQuery = ""; selected = emptySet() },
+                            label = { Text(stringResource(R.string.search_use_current)) },
+                        )
+                    }
+                }
+                if (searchActive && searchCloud) {
+                    val progress = searchProgress
+                    val matches = progress?.matches.orEmpty()
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        item {
+                            Text(
+                                when {
+                                    submittedQuery.isBlank() -> stringResource(R.string.search_cloud_hint)
+                                    progress?.finished != true -> stringResource(R.string.search_cloud_running, progress?.scannedFolders ?: 0)
+                                    progress.incomplete -> stringResource(R.string.search_cloud_incomplete)
+                                    else -> stringResource(R.string.search_cloud_complete, progress.scannedFolders)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                        if (submittedQuery.isNotBlank() && progress?.finished != true) {
+                            item { LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
+                        }
+                        when {
+                            progress?.finished == true && matches.isEmpty() -> item {
+                                Text(stringResource(R.string.empty_search_title), Modifier.padding(16.dp))
+                            }
+                            else -> items(matches) { result ->
+                                ListItem(
+                                    headlineContent = { Text(result.item.name) },
+                                    supportingContent = { Text(result.parent.joinToString(" / ") { it.name }) },
+                                    trailingContent = if (result.item.folder) null else {
+                                        {
+                                            IconButton(onClick = {
+                                                leaveSearch()
+                                                model.openDriveSearchResult(result)
+                                            }) {
+                                                Icon(CirrusIcons.Folder, stringResource(R.string.search_open_location))
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.combinedClickable(onClick = {
+                                        val item = result.item
+                                        when {
+                                            item.folder -> {
+                                                leaveSearch()
+                                                model.openDriveSearchResult(result)
+                                            }
+                                            item.previewMime() != null -> model.preview(item)
+                                            else -> searchDetails = result
+                                        }
+                                    }),
+                                )
+                            }
+                        }
+                    }
+                } else PullToRefreshBox(
                     isRefreshing = state.refreshing,
                     onRefresh = model::refresh,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -595,6 +752,7 @@ internal fun DriveBrowser(
                                         Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                                             EmptyState(
                                                 searching = query.isNotBlank(),
+                                                readOnly = readOnly,
                                                 onUpload = pickFile,
                                                 onCreateFolder = { create = true },
                                             )
@@ -603,9 +761,11 @@ internal fun DriveBrowser(
                                 }
                                 FolderPhase.LIST -> scrollPositions.SaveableStateProvider(directory.id) {
                                     val listState = rememberLazyListState()
-                                    if (expanded) {
+                                    val gridState = rememberLazyGridState()
+                                    if (showGrid) {
                                         FileGrid(
                                             rows = rows,
+                                            gridState = gridState,
                                             selected = selected,
                                             onOpen = openItem,
                                             onToggle = { toggle(it) },
@@ -649,10 +809,10 @@ internal fun DriveBrowser(
                         IconButton(enabled = !state.busy, onClick = { downloadTree.launch(null) }) {
                             Icon(CirrusIcons.Download, stringResource(R.string.cd_download_selected))
                         }
-                        IconButton(enabled = !state.busy, onClick = { chooseDestination(selection) }) {
+                        IconButton(enabled = !state.busy && selectionEditable, onClick = { chooseDestination(selection) }) {
                             Icon(CirrusIcons.Move, stringResource(R.string.action_move))
                         }
-                        IconButton(enabled = !state.busy, onClick = { trash = selection }) {
+                        IconButton(enabled = !state.busy && selectionEditable, onClick = { trash = selection }) {
                             Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete))
                         }
                         IconButton(enabled = !state.busy && rows.isNotEmpty(), onClick = {
@@ -668,21 +828,6 @@ internal fun DriveBrowser(
                     },
                 )
             }
-            AnimatedVisibility(
-                visible = state.transfers.isNotEmpty(),
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(
-                        start = 16.dp,
-                        end = if (selection.isEmpty() && !searchActive) 88.dp else 16.dp,
-                        bottom = if (selection.isNotEmpty()) 96.dp else 16.dp,
-                    ),
-                enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                    slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 },
-                exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                    slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 },
-            ) {
-                TransferDock(state, model)
-            }
             }
         }
     }
@@ -693,6 +838,7 @@ internal fun DriveBrowser(
             DetailsSheet(
                 item = item,
                 location = state.path.joinToString(" / ") { it.name },
+                canEdit = !readOnly && item.shareId == null,
                 onDownload = { details = null; model.downloadSelection = item; download.launch(item.name) },
                 onRename = { details = null; rename = item },
                 onMove = { details = null; chooseDestination(listOf(item)) },
@@ -701,6 +847,28 @@ internal fun DriveBrowser(
         }
     }
 
+    searchDetails?.let { result ->
+        AlertDialog(
+            onDismissRequest = { searchDetails = null },
+            title = { Text(result.item.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(result.item.metaLine(context))
+                    Text(result.parent.joinToString(" / ") { it.name })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    searchDetails = null
+                    leaveSearch()
+                    model.openDriveSearchResult(result)
+                }) { Text(stringResource(R.string.search_open_location)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { searchDetails = null }) { Text(stringResource(R.string.action_close)) }
+            },
+        )
+    }
     if (transferSheet) {
         TransferHistorySheet(state, model) { transferSheet = false }
     }
@@ -718,7 +886,7 @@ internal fun DriveBrowser(
                 movingIds = moving.map { it.id }.toSet(),
                 busy = state.busy,
                 onBack = { model.browseMoveDestination(destination.path.dropLast(1)) },
-                onEnter = { folder -> model.browseMoveDestination(destination.path + FolderLocation(folder.id, folder.name)) },
+                onEnter = { folder -> model.browseMoveDestination(destination.path + FolderLocation(folder.id, folder.name, folder.shareId)) },
                 onClose = model::closeMoveDestination,
                 onRetry = model::retryMoveDestination,
                 onConfirm = {
@@ -769,61 +937,73 @@ internal fun DriveBrowser(
         )
     }
 
-    // A name collision is the user's decision, not something to paper over with a silent duplicate.
     state.pendingUpload?.let { pending ->
-        var replace by remember(pending) { mutableStateOf(false) }
-        val canReplace = pending.conflicts.none { it.folder }
+        var choices by remember(pending) { mutableStateOf(emptyMap<Int, UploadConflictChoice>()) }
         AlertDialog(
             onDismissRequest = model::cancelPendingUpload,
-            icon = { Icon(Icons.Rounded.Warning, null) },
             title = { Text(stringResource(R.string.upload_conflict_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(pluralStringResource(R.plurals.plural_upload_conflicts, pending.conflicts.size, pending.conflicts.size))
-                    pending.conflicts.take(4).forEach { item ->
-                        Text(
-                            "• ${item.name}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                Column {
+                    var bulkMenu by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { bulkMenu = true }) {
+                            Text(stringResource(R.string.upload_apply_to_all))
+                        }
+                        DropdownMenu(expanded = bulkMenu, onDismissRequest = { bulkMenu = false }) {
+                            UploadConflictChoice.entries.forEach { choice ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(choice.label())) },
+                                    enabled = choice != UploadConflictChoice.REPLACE || pending.conflicts.values.all { it != null },
+                                    onClick = {
+                                        choices = pending.conflicts.keys.associateWith { choice }
+                                        bulkMenu = false
+                                    },
+                                )
+                            }
+                        }
                     }
-                    if (pending.conflicts.size > 4) {
-                        Text(
-                            stringResource(R.string.upload_conflict_more, pending.conflicts.size - 4),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = replace && canReplace,
-                            onCheckedChange = { replace = it },
-                            enabled = canReplace,
-                        )
-                        Text(
-                            stringResource(R.string.upload_replace_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (!canReplace) {
-                        Text(
-                            stringResource(R.string.upload_conflict_folder),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                        pending.conflicts.forEach { (index, replaceTarget) ->
+                            item(key = index) {
+                                var menu by remember { mutableStateOf(false) }
+                                Text(pending.names[index], style = MaterialTheme.typography.bodyMedium)
+                                Box {
+                                    val current = choices[index] ?: UploadConflictChoice.KEEP_BOTH
+                                    TextButton(onClick = { menu = true }) {
+                                        Text(stringResource(current.label()) + " ▾")
+                                    }
+                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        UploadConflictChoice.entries.forEach { choice ->
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(choice.label())) },
+                                                enabled = choice != UploadConflictChoice.REPLACE || replaceTarget != null,
+                                                onClick = {
+                                                    choices = choices + (index to choice)
+                                                    menu = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { model.resolveUploadConflicts(replace && canReplace) }) {
+                TextButton(onClick = { model.resolveUploadConflicts(choices) }) {
                     Text(stringResource(R.string.action_upload))
                 }
             },
             dismissButton = { TextButton(onClick = model::cancelPendingUpload) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+}
+
+private fun UploadConflictChoice.label(): Int = when (this) {
+    UploadConflictChoice.KEEP_BOTH -> R.string.folder_upload_keep_both
+    UploadConflictChoice.SKIP -> R.string.upload_skip_conflict
+    UploadConflictChoice.REPLACE -> R.string.folder_upload_replace
 }
 
 /**
@@ -913,7 +1093,7 @@ private fun MoveSheet(
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.medium)
                                 .combinedClickable(
-                                    enabled = !current.loading && current.error == null && folder.id !in movingIds,
+                                    enabled = !current.loading && current.error == null && folder.id !in movingIds && folder.shareId == null,
                                     onClick = { onEnter(folder) },
                                     onLongClick = {},
                                 ),
@@ -926,7 +1106,7 @@ private fun MoveSheet(
         Button(
             onClick = onConfirm,
             enabled = !busy && !destination.loading && destination.error == null &&
-                target.id != currentFolderId && target.id !in movingIds && movingCount > 0,
+                target.id != currentFolderId && target.id !in movingIds && target.shareId == null && movingCount > 0,
             modifier = Modifier.fillMaxWidth().height(56.dp),
         ) {
             Text(stringResource(R.string.move_dialog_here))
@@ -1059,6 +1239,7 @@ private fun FileList(
 @Composable
 private fun FileGrid(
     rows: List<DriveItem>,
+    gridState: LazyGridState,
     selected: Set<String>,
     onOpen: (DriveItem) -> Unit,
     onToggle: (DriveItem) -> Unit,
@@ -1072,7 +1253,8 @@ private fun FileGrid(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 176.dp),
+            columns = GridCells.Adaptive(minSize = 136.dp),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1274,7 +1456,7 @@ private fun FolderSkeleton() {
 }
 
 @Composable
-private fun EmptyState(searching: Boolean, onUpload: () -> Unit, onCreateFolder: () -> Unit) {
+private fun EmptyState(searching: Boolean, readOnly: Boolean, onUpload: () -> Unit, onCreateFolder: () -> Unit) {
     val shape = MaterialShapes.SoftBurst.toShape()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 32.dp),
@@ -1301,7 +1483,7 @@ private fun EmptyState(searching: Boolean, onUpload: () -> Unit, onCreateFolder:
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (!searching) {
+        if (!searching && !readOnly) {
             Spacer(Modifier.height(24.dp))
             FilledTonalButton(onClick = onUpload) {
                 Icon(CirrusIcons.Upload, null, modifier = Modifier.size(18.dp))
@@ -1317,6 +1499,7 @@ private fun EmptyState(searching: Boolean, onUpload: () -> Unit, onCreateFolder:
 private fun DetailsSheet(
     item: DriveItem,
     location: String,
+    canEdit: Boolean,
     onDownload: () -> Unit,
     onRename: () -> Unit,
     onMove: () -> Unit,
@@ -1350,9 +1533,11 @@ private fun DetailsSheet(
             }
         }
         HorizontalDivider()
-        SheetAction(CirrusIcons.File, stringResource(R.string.action_rename)) { onRename() }
-        SheetAction(CirrusIcons.Move, stringResource(R.string.action_move)) { onMove() }
-        SheetAction(Icons.Rounded.Delete, stringResource(R.string.action_trash), destructive = true) { onTrash() }
+        if (canEdit) {
+            SheetAction(CirrusIcons.File, stringResource(R.string.action_rename)) { onRename() }
+            SheetAction(CirrusIcons.Move, stringResource(R.string.action_move)) { onMove() }
+            SheetAction(Icons.Rounded.Delete, stringResource(R.string.action_trash), destructive = true) { onTrash() }
+        }
     }
 }
 

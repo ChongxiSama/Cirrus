@@ -4,7 +4,11 @@ package us.chongxi.cirrus.api
 internal class NativeDiagnostics {
     private val lines = ArrayDeque<String>()
     @Synchronized fun event(method: String, host: String, path: String, result: String) {
-        val stage = stages.filter { path.endsWith("/$it") }.maxByOrNull(String::length) ?: "content"
+        val stage = if (path.contains("/download/by_id/")) {
+            "download/by_id"
+        } else {
+            stages.filter { path.endsWith("/$it") }.maxByOrNull(String::length) ?: "content"
+        }
         val time = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date())
         lines += "$time $method $host stage=$stage $result"
         while (lines.size > 150) lines.removeFirst()

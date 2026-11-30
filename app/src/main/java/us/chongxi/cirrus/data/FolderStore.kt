@@ -5,6 +5,9 @@ import org.json.JSONObject
 import us.chongxi.cirrus.api.DriveFolder
 import us.chongxi.cirrus.api.DriveItem
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Base64
 
 internal data class FolderSnapshot(val folder: DriveFolder, val fetchedAt: Long)
@@ -46,13 +49,14 @@ internal class FolderStore(root: File) {
             put("items", JSONArray().apply { snapshot.folder.items.forEach { put(writeItem(it)) } })
         }
         val temp = File(directory, "${target.name}.tmp")
-        runCatching {
+        try {
             temp.writeText(json.toString())
-            if (!temp.renameTo(target)) {
-                target.delete()
-                check(temp.renameTo(target))
-            }
-        }.onFailure { temp.delete() }
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: IOException) {
+            // Keep the previous snapshot if the cache cannot be updated.
+        } finally {
+            temp.delete()
+        }
         if (++writes % 24 == 0) prune()
     }
 
@@ -89,6 +93,7 @@ internal class FolderStore(root: File) {
         item.etag?.let { put("etag", it) }
         item.modifiedAt?.let { put("modifiedAt", it) }
         item.extension?.let { put("extension", it) }
+        item.shareId?.let { put("shareID", JSONObject(it)) }
     }
 
     private fun readItem(json: JSONObject) = DriveItem(
@@ -101,6 +106,7 @@ internal class FolderStore(root: File) {
         etag = json.optString("etag").takeIf(String::isNotBlank),
         modifiedAt = json.optLongOrNull("modifiedAt"),
         extension = json.optString("extension").takeIf(String::isNotBlank),
+        shareId = json.optJSONObject("shareID")?.toString(),
     )
 
     private companion object {

@@ -5,28 +5,24 @@
 
 package us.chongxi.cirrus.ui
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +45,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
@@ -59,20 +54,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,13 +79,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -293,20 +288,200 @@ private fun AccountSettingsPage(
     signOut: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var appearanceOpen by remember { mutableStateOf(false) }
+    var languageOpen by remember { mutableStateOf(false) }
     DetailPage(title = stringResource(R.string.account_section_settings), onBack = onBack) {
         item { SectionLabel(stringResource(R.string.settings_section_general)) }
-        item { GeneralSettingsCard(themeMode, onThemeModeChange, language, onLanguageChange) }
+        item {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                SettingEntry(
+                    icon = CirrusIcons.Palette,
+                    title = stringResource(R.string.settings_appearance),
+                    value = themeModeLabel(themeMode),
+                    index = 0,
+                    count = 2,
+                    onClick = { appearanceOpen = true },
+                )
+                SettingEntry(
+                    icon = CirrusIcons.Translate,
+                    title = stringResource(R.string.settings_language),
+                    value = languageLabel(language),
+                    index = 1,
+                    count = 2,
+                    onClick = { languageOpen = true },
+                )
+            }
+        }
         item { SectionLabel(stringResource(R.string.settings_section_storage)) }
         item {
-            StorageSettingsCard(
-                cacheBytes = state.cacheBytes,
-                cacheBusy = state.cacheBusy,
-                transfersActive = state.transferActive,
-                onClearCache = onClearCache,
+            val status = when {
+                state.cacheBusy -> stringResource(R.string.settings_cache_working)
+                state.transferActive > 0 -> stringResource(R.string.settings_cache_busy)
+                else -> stringResource(R.string.settings_cache_support)
+            }
+            SegmentedListItem(
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                leadingContent = { SettingIcon(CirrusIcons.Storage) },
+                content = { Text(stringResource(R.string.settings_cache)) },
+                supportingContent = {
+                    Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                },
+                trailingContent = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (state.cacheBusy) {
+                            LoadingIndicator(Modifier.size(18.dp))
+                        } else {
+                            Text(
+                                Formatter.formatShortFileSize(context, state.cacheBytes),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            TextButton(
+                                onClick = onClearCache,
+                                enabled = state.transferActive == 0,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) { Text(stringResource(R.string.settings_clear_cache)) }
+                        }
+                    }
+                },
             )
         }
         item { SectionLabel(stringResource(R.string.settings_section_account)) }
-        item { SignOutCard(signOut) }
+        item {
+            SegmentedListItem(
+                onClick = signOut,
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                leadingContent = {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            CirrusIcons.Logout, null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+                content = {
+                    Text(stringResource(R.string.settings_signout), color = MaterialTheme.colorScheme.onErrorContainer)
+                },
+                supportingContent = {
+                    Text(
+                        stringResource(R.string.settings_signout_support),
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        CirrusIcons.ChevronRight, null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+            )
+        }
+    }
+    if (appearanceOpen) {
+        ChoiceSheet(
+            title = stringResource(R.string.settings_appearance),
+            options = ThemeMode.entries.map { themeModeLabel(it) },
+            selected = ThemeMode.entries.indexOf(themeMode),
+            onSelect = { onThemeModeChange(ThemeMode.entries[it]) },
+            onClose = { appearanceOpen = false },
+        )
+    }
+    if (languageOpen) {
+        ChoiceSheet(
+            title = stringResource(R.string.settings_language),
+            options = AppLanguage.entries.map { languageLabel(it) },
+            selected = AppLanguage.entries.indexOf(language),
+            onSelect = { onLanguageChange(AppLanguage.entries[it]) },
+            onClose = { languageOpen = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingEntry(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        leadingContent = { SettingIcon(icon) },
+        content = { Text(title) },
+        supportingContent = {
+            Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        trailingContent = {
+            Icon(
+                CirrusIcons.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+    )
+}
+
+@Composable
+private fun SettingIcon(icon: ImageVector) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** One-choice sheet shared by the appearance and language settings. */
+@Composable
+private fun ChoiceSheet(
+    title: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                options.forEachIndexed { index, label ->
+                    val checked = index == selected
+                    SegmentedListItem(
+                        selected = checked,
+                        onClick = { onSelect(index); onClose() },
+                        shapes = ListItemDefaults.segmentedShapes(index, options.size),
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        leadingContent = { RadioButton(selected = checked, onClick = null) },
+                        content = { Text(label) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -321,6 +496,7 @@ private fun AccountAboutPage(onBack: () -> Unit) {
 
 @Composable
 private fun EntriesCard(onOpenSettings: () -> Unit, onOpenAbout: () -> Unit) {
+    val colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
     val chevron = @Composable {
         Icon(
             Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -328,34 +504,28 @@ private fun EntriesCard(onOpenSettings: () -> Unit, onOpenAbout: () -> Unit) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        Column {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.account_section_settings)) },
-                supportingContent = { Text(stringResource(R.string.account_settings_summary)) },
-                leadingContent = { Icon(Icons.Rounded.Settings, null) },
-                trailingContent = chevron,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable(onClick = onOpenSettings),
-            )
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.account_section_about)) },
-                supportingContent = { Text(stringResource(R.string.account_about_summary)) },
-                leadingContent = { Icon(Icons.Rounded.Info, null) },
-                trailingContent = chevron,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable(onClick = onOpenAbout),
-            )
-        }
+        SegmentedListItem(
+            onClick = onOpenSettings,
+            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+            colors = colors,
+            leadingContent = { Icon(Icons.Rounded.Settings, null) },
+            content = { Text(stringResource(R.string.account_section_settings)) },
+            supportingContent = { Text(stringResource(R.string.account_settings_summary)) },
+            trailingContent = chevron,
+        )
+        SegmentedListItem(
+            onClick = onOpenAbout,
+            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+            colors = colors,
+            leadingContent = { Icon(Icons.Rounded.Info, null) },
+            content = { Text(stringResource(R.string.account_section_about)) },
+            supportingContent = { Text(stringResource(R.string.account_about_summary)) },
+            trailingContent = chevron,
+        )
     }
 }
 
@@ -411,7 +581,7 @@ private fun AccountStorageCard(
                     if (photo != null) {
                         Image(
                             photo,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.account_photo_description),
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
                         )
@@ -526,6 +696,11 @@ private fun planSize(bytes: Long): String {
     }
 }
 
+/** Sizes that belong to a binary plan label (free/over quota) should read like the plan itself.
+ *  Small values stay decimal so they reconcile with the category rows. */
+private fun quotaSize(context: Context, bytes: Long): String =
+    if (bytes >= 100L * 1024 * 1024 * 1024) planSize(bytes) else Formatter.formatShortFileSize(context, bytes)
+
 @Composable
 private fun StorageDetails(usage: StorageUsage, updatedAt: Long) {
     val context = LocalContext.current
@@ -540,50 +715,81 @@ private fun StorageDetails(usage: StorageUsage, updatedAt: Long) {
     var showAll by remember { mutableStateOf(false) }
     var familyOpen by remember { mutableStateOf(false) }
 
-    // Collapsed: at most three categories; everything else (including sub-1% items) folds into Other.
-    val significant = personal.count { it.bytes * 100 >= usage.total }
-    val collapsedCount = minOf(3, significant.coerceAtLeast(1))
+    // The three largest categories explain the bar; everything else folds into Other so the card
+    // stays a glance rather than a spreadsheet.
+    val collapsedCount = 3
     val visible = if (showAll) personal else personal.take(collapsedCount)
     val residual = (usage.used - personal.sumOf { it.bytes } - (familyBytes ?: 0L)).coerceAtLeast(0)
     val hidden = if (showAll) 0L else personal.drop(visible.size).sumOf { it.bytes }
     val other = hidden + residual
-    val otherItem = if (other > 0) StorageLegendItem(otherLabel, other, MaterialTheme.colorScheme.outline) else null
-    val familyItem = familyBytes?.takeIf { it > 0 }
-        ?.let { StorageLegendItem(stringResource(R.string.storage_family), it, familyColor) }
+    val canExpand = personal.size > collapsedCount
+    val free = (usage.total - usage.used).coerceAtLeast(0)
+
+    val familyItem = familyBytes?.takeIf { it > 0 }?.let {
+        StorageLegendItem(
+            label = stringResource(R.string.storage_family),
+            bytes = it,
+            color = familyColor,
+            icon = CirrusIcons.Shared,
+            family = true,
+        )
+    }
+    val otherItem = if (other > 0) {
+        StorageLegendItem(otherLabel, other, MaterialTheme.colorScheme.outline, CirrusIcons.MoreHoriz)
+    } else null
+    val freeItem = if (free > 0) {
+        StorageLegendItem(
+            label = stringResource(R.string.storage_free_label),
+            bytes = free,
+            color = MaterialTheme.colorScheme.outline,
+            icon = CirrusIcons.Cloud,
+            planScale = true,
+        )
+    } else null
+    // The bar and the rows share one order, so every colour on the bar has a row below it.
+    val rows = buildList {
+        addAll(visible)
+        familyItem?.let(::add)
+        otherItem?.let(::add)
+        freeItem?.let(::add)
+    }
     val barItems = buildList {
         addAll(visible)
         familyItem?.let(::add)
         otherItem?.let(::add)
     }
-    val canExpand = personal.size > collapsedCount
+    val overBy = usage.used - usage.total
 
     // Called from AnimatedContent, whose scope is a Box: without this Column every child would
     // stack at the same origin and the headline, bar and legend would overlap.
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                stringResource(R.string.storage_used_total, usedText, totalText),
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 percentText(usage.used, usage.total),
-                style = MaterialTheme.typography.titleMediumEmphasized,
+                style = MaterialTheme.typography.headlineLargeEmphasized,
                 color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                stringResource(R.string.storage_used_total, usedText, totalText),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         StorageBar(barItems, usage.used, usage.total, usedText, totalText)
-        val status = if (usage.used > usage.total) {
-            stringResource(R.string.storage_over_by, Formatter.formatShortFileSize(context, usage.used - usage.total))
-        } else {
-            stringResource(R.string.storage_free, Formatter.formatShortFileSize(context, usage.total - usage.used))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (overBy > 0) {
+                Text(
+                    stringResource(R.string.storage_over_by, quotaSize(context, overBy)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Text(
+                updatedLabel(updatedAt),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Text(
-            "$status · ${updatedLabel(updatedAt)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = if (usage.used > usage.total) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         if (usage.overQuota || usage.almostFull) {
             Surface(
                 shape = MaterialTheme.shapes.large,
@@ -600,27 +806,20 @@ private fun StorageDetails(usage: StorageUsage, updatedAt: Long) {
                 }
             }
         }
-        for (item in personal.take(collapsedCount)) StorageLegendRow(item, usage.total)
-        AnimatedVisibility(
-            visible = showAll,
-            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(180)) + fadeOut(tween(120)),
+        Column(
+            Modifier.fillMaxWidth().animateContentSize(tween(220)),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (item in personal.drop(collapsedCount)) StorageLegendRow(item, usage.total)
+            rows.forEachIndexed { index, item ->
+                StorageRow(
+                    item = item,
+                    total = usage.total,
+                    index = index,
+                    count = rows.size,
+                    onFamilyClick = if (item.family) ({ familyOpen = true }) else null,
+                )
             }
         }
-        familyItem?.let { item ->
-            FamilyRow(
-                item = item,
-                total = usage.total,
-                expanded = familyOpen,
-                onToggle = { familyOpen = !familyOpen },
-                members = usage.familyMembers,
-                totalText = totalText,
-            )
-        }
-        otherItem?.let { StorageLegendRow(it, usage.total) }
         if (canExpand) {
             TextButton(onClick = { showAll = !showAll }, contentPadding = PaddingValues(horizontal = 0.dp)) {
                 Text(
@@ -629,6 +828,36 @@ private fun StorageDetails(usage: StorageUsage, updatedAt: Long) {
                         personal.size,
                     ),
                 )
+            }
+        }
+    }
+
+    if (familyOpen && familyItem != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(onDismissRequest = { familyOpen = false }, sheetState = sheetState) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(familyColor.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(CirrusIcons.Shared, null, tint = familyColor, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(stringResource(R.string.storage_family), style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text(
+                            stringResource(R.string.storage_family_shared, totalText),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                for (member in usage.familyMembers) FamilyMemberRow(member)
             }
         }
     }
@@ -648,14 +877,14 @@ private fun StorageBar(
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(target) { reveal.animateTo(target, tween(650, easing = FastOutSlowInEasing)) }
     Canvas(
-        Modifier.fillMaxWidth().height(12.dp).semantics { stateDescription = description },
+        Modifier.fillMaxWidth().height(18.dp).semantics { stateDescription = description },
     ) {
         val radius = size.height / 2f
         drawRoundRect(color = track, cornerRadius = CornerRadius(radius))
         if (used <= 0 || items.isEmpty()) return@Canvas
         val scale = if (total > 0) total.toFloat() else used.toFloat()
         var x = 0f
-        val gap = 1.5.dp.toPx()
+        val gap = 2.dp.toPx()
         clipRect(right = size.width * reveal.value) {
             for ((index, item) in items.withIndex()) {
                 val end = (x + size.width * (item.bytes.toFloat() / scale)).coerceIn(x, size.width)
@@ -676,106 +905,76 @@ private fun StorageBar(
 }
 
 @Composable
-private fun StorageLegendRow(item: StorageLegendItem, total: Long) {
-    val context = LocalContext.current
-    val numeric = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(item.color))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            item.label,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            Formatter.formatShortFileSize(context, item.bytes),
-            style = numeric,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(min = 76.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            percentText(item.bytes, total),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(min = 44.dp),
-        )
-    }
-}
-
-@Composable
-private fun FamilyRow(
+private fun StorageRow(
     item: StorageLegendItem,
     total: Long,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    members: List<FamilyMember>,
-    totalText: String,
+    index: Int,
+    count: Int,
+    onFamilyClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val numeric = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(220),
-        label = "familyChevron",
-    )
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onToggle)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(item.color))
-        Spacer(Modifier.width(8.dp))
+    val colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+    val leading: @Composable () -> Unit = {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(item.color.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(item.icon, null, tint = item.color, modifier = Modifier.size(20.dp))
+        }
+    }
+    val headline: @Composable () -> Unit = {
         Text(
             item.label,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
         )
-        Text(
-            Formatter.formatShortFileSize(context, item.bytes),
-            style = numeric,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(min = 76.dp),
-        )
-        Spacer(Modifier.width(12.dp))
+    }
+    val supporting: @Composable () -> Unit = {
         Text(
             percentText(item.bytes, total),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(min = 44.dp),
-        )
-        Spacer(Modifier.width(2.dp))
-        Icon(
-            Icons.Rounded.KeyboardArrowDown,
-            null,
-            modifier = Modifier.size(18.dp).rotate(rotation),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    AnimatedVisibility(
-        visible = expanded,
-        enter = expandVertically(tween(220)) + fadeIn(tween(180)),
-        exit = shrinkVertically(tween(180)) + fadeOut(tween(120)),
-    ) {
-        Column(Modifier.padding(start = 20.dp)) {
-            Text(
-                stringResource(R.string.storage_family_shared, totalText),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
-            for (member in members) FamilyMemberRow(member)
+    val sizeText = if (item.planScale) {
+        quotaSize(context, item.bytes)
+    } else {
+        Formatter.formatShortFileSize(context, item.bytes)
+    }
+    val trailing: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(sizeText, style = numeric)
+            if (onFamilyClick != null) {
+                Icon(
+                    CirrusIcons.ChevronRight,
+                    null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+    }
+    val shapes = ListItemDefaults.segmentedShapes(index, count)
+    if (onFamilyClick != null) {
+        SegmentedListItem(
+            onClick = onFamilyClick,
+            shapes = shapes,
+            colors = colors,
+            leadingContent = leading,
+            content = headline,
+            supportingContent = supporting,
+            trailingContent = trailing,
+        )
+    } else {
+        SegmentedListItem(
+            shapes = shapes,
+            colors = colors,
+            leadingContent = leading,
+            content = headline,
+            supportingContent = supporting,
+            trailingContent = trailing,
+        )
     }
 }
 
@@ -815,7 +1014,15 @@ private fun FamilyMemberRow(member: FamilyMember) {
     }
 }
 
-private data class StorageLegendItem(val label: String, val bytes: Long, val color: Color)
+private data class StorageLegendItem(
+    val label: String,
+    val bytes: Long,
+    val color: Color,
+    val icon: ImageVector,
+    val family: Boolean = false,
+    /** Free space is measured against the binary plan label, so it must not use decimal units. */
+    val planScale: Boolean = false,
+)
 
 private val storageFallbackColors = listOf(
     Color(0xFF4C8DFF), Color(0xFF00B3A4), Color(0xFF9B6DFF),
@@ -840,8 +1047,17 @@ private fun storagePersonalBreakdown(usage: StorageUsage): List<StorageLegendIte
         val color = storageSemanticColors[key]
             ?: parseDisplayColor(category.color)
             ?: storageFallbackColors[Math.floorMod(key.hashCode(), storageFallbackColors.size)]
-        StorageLegendItem(categoryLabel(category), category.bytes, color)
+        StorageLegendItem(categoryLabel(category), category.bytes, color, categoryIcon(key))
     }
+
+private fun categoryIcon(key: String): ImageVector = when (key) {
+    "photos" -> CirrusIcons.Image
+    "mail" -> CirrusIcons.Mail
+    "backup", "backups" -> CirrusIcons.Cloud
+    "messages" -> CirrusIcons.Message
+    "docs", "documents" -> CirrusIcons.File
+    else -> CirrusIcons.Folder
+}
 
 @Composable
 private fun categoryLabel(category: StorageCategory): String = when (category.key) {
@@ -879,141 +1095,6 @@ private fun updatedLabel(at: Long): String =
             ),
         )
     }
-
-@Composable
-private fun GeneralSettingsCard(
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    language: AppLanguage,
-    onLanguageChange: (AppLanguage) -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.titleMediumEmphasized)
-                Text(
-                    stringResource(R.string.settings_appearance_support),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    val modes = ThemeMode.entries
-                    for (index in modes.indices) {
-                        val mode = modes[index]
-                        SegmentedButton(
-                            selected = themeMode == mode,
-                            onClick = { onThemeModeChange(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                            icon = {},
-                            label = {
-                                Text(themeModeLabel(mode), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                        )
-                    }
-                }
-            }
-            HorizontalDivider()
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMediumEmphasized)
-                Text(
-                    stringResource(R.string.settings_language_support),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    val options = AppLanguage.entries
-                    for (index in options.indices) {
-                        val option = options[index]
-                        SegmentedButton(
-                            selected = language == option,
-                            onClick = { onLanguageChange(option) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                            icon = {},
-                            label = {
-                                Text(languageLabel(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StorageSettingsCard(
-    cacheBytes: Long,
-    cacheBusy: Boolean,
-    transfersActive: Int,
-    onClearCache: () -> Unit,
-) {
-    val context = LocalContext.current
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.settings_cache),
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    modifier = Modifier.weight(1f),
-                )
-                if (cacheBusy) {
-                    LoadingIndicator(Modifier.size(18.dp))
-                } else {
-                    Text(
-                        Formatter.formatShortFileSize(context, cacheBytes),
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                    )
-                }
-            }
-            Text(
-                when {
-                    cacheBusy -> stringResource(R.string.settings_cache_working)
-                    transfersActive > 0 -> stringResource(R.string.settings_cache_busy)
-                    else -> stringResource(R.string.settings_cache_support)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(
-                    onClick = onClearCache,
-                    enabled = !cacheBusy && transfersActive == 0,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(stringResource(R.string.settings_clear_cache)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SignOutCard(onSignOut: () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                stringResource(R.string.settings_signout_support),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.settings_signout)) }
-        }
-    }
-}
 
 @Composable
 private fun AppDescriptionCard() {

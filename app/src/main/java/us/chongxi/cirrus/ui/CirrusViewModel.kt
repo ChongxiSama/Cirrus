@@ -10,10 +10,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,7 +53,16 @@ import java.io.File
 
 internal enum class Screen { LOGIN, VERIFY, FILES }
 
-internal data class FolderLocation(val id: String, val name: String)
+internal data class DriveSearchResult(val item: DriveItem, val parent: List<FolderLocation>)
+
+internal data class DriveSearchProgress(
+    val matches: List<DriveSearchResult> = emptyList(),
+    val scannedFolders: Int = 0,
+    val incomplete: Boolean = false,
+    val finished: Boolean = false,
+)
+
+internal data class FolderLocation(val id: String, val name: String, val shareId: String? = null)
 
 internal data class MoveDestination(
     val path: List<FolderLocation>,
@@ -65,8 +78,11 @@ internal data class PendingUpload(
     val names: List<String>,
     val totals: List<Long?>,
     val persisted: List<Boolean>,
-    val conflicts: List<DriveItem>,
+    val conflicts: Map<Int, DriveItem?>,
+    val reservedNames: Set<String>,
 )
+
+internal enum class UploadConflictChoice { KEEP_BOTH, SKIP, REPLACE }
 
 internal data class PendingFolderUpload(val tree: Uri, val name: String)
 
@@ -75,11 +91,22 @@ internal data class SharedUpload(val uris: List<Uri>, val folderName: String)
 
 internal data class PreviewFile(val path: String, val mime: String, val name: String)
 
+/** One image in the viewer's gallery; `path` is set once the file is cached locally. */
+internal data class PreviewImage(
+    val item: DriveItem,
+    val path: String? = null,
+    val loading: Boolean = false,
+)
+
 /** The read-only Drive lists the web client exposes outside a folder. */
 internal enum class LibraryKind(val titleRes: Int) {
     TRASH(R.string.library_trash_title),
     RECENT(R.string.library_recent_title),
     FAVORITES(R.string.library_favorites_title),
+    SHARED_BY_ME(R.string.library_shared_by_me),
+    SHARED_WITH_ME(R.string.library_shared_with_me);
+
+    val isShared: Boolean get() = this == SHARED_BY_ME || this == SHARED_WITH_ME
 }
 
 internal data class LibraryState(
@@ -114,6 +141,9 @@ internal data class CirrusState(
     val notice: String? = null,
     val moveDestination: MoveDestination? = null,
     val preview: PreviewFile? = null,
+    val previewImages: List<PreviewImage> = emptyList(),
+    val previewStart: Int = 0,
+    val pendingPreview: TransferJob? = null,
     val profile: AccountProfile? = null,
     val avatar: ByteArray? = null,
     val storage: StorageUsage? = null,
@@ -154,6 +184,13 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     var downloadSelection: DriveItem? = null
 
     private fun text(id: Int, vararg args: Any): String = strings.getString(id, *args)
+
+    private fun blockSharedWrite(items: List<DriveItem> = emptyList()): Boolean {
+        val shared = mutable.value.path.lastOrNull()?.shareId != null || items.any { it.shareId != null }
+        if (!shared) return false
+        mutable.update { it.copy(notice = text(R.string.shared_read_only)) }
+        return true
+    }
 
     private fun plural(id: Int, count: Int, vararg args: Any): String =
         strings.resources.getQuantityString(id, count, *args)
@@ -382,7 +419,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     fun refresh(): Unit = action(text(R.string.status_read_folder), refreshing = true, retry = { refresh() }) { refreshFolder() }
 
     fun open(item: DriveItem) {
-        openPath(mutable.value.path + FolderLocation(item.id, item.name))
+        openPath(mutable.value.path + FolderLocation(item.id, item.name, item.shareId))
     }
 
     fun back() {
@@ -392,6 +429,61 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     fun goToAncestor(index: Int) {
         val path = mutable.value.path
         if (index in 0 until path.lastIndex) openPath(path.take(index + 1))
+    }
+
+    fun searchDrive(query: String) = flow {
+        val term = query.trim()
+        if (term.isEmpty()) return@flow
+        val paths = ArrayDeque(listOf(rootPath))
+        val visited = mutableSetOf<Pair<String, String?>>()
+        val matches = mutableListOf<DriveSearchResult>()
+        var scanned = 0
+        var incomplete = false
+        var online = true
+        emit(DriveSearchProgress())
+        while (paths.isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
+            val path = paths.removeFirst()
+            val location = path.last()
+            if (!visited.add(location.id to location.shareId)) continue
+
+            val listing = if (online) {
+                try {
+                    client.listFolder(location.id, location.shareId).also {
+                        folders.write(FolderSnapshot(it, System.currentTimeMillis()))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    incomplete = true
+                    if (location.id == ICloudClient.ROOT || e !is AppleApiException ||
+                        e.status in 500..599 || e.status in listOf(401, 421, 429)
+                    ) {
+                        online = false
+                    }
+                    null
+                }
+            } else {
+                null
+            }
+            val folder = listing ?: folders.read(location.id)?.folder
+            if (listing?.complete != true) incomplete = true
+            scanned++
+            val before = matches.size
+            folder?.items.orEmpty().forEach { item ->
+                if (item.name.contains(term, ignoreCase = true)) matches += DriveSearchResult(item, path)
+                if (item.folder) paths.addLast(path + FolderLocation(item.id, item.name, item.shareId))
+            }
+            if (matches.size != before || scanned % 8 == 0) {
+                emit(DriveSearchProgress(matches.toList(), scanned, incomplete))
+            }
+        }
+        emit(DriveSearchProgress(matches.sortedBy { it.item.name.lowercase() }, scanned, incomplete, finished = true))
+    }.flowOn(Dispatchers.IO)
+
+    fun openDriveSearchResult(result: DriveSearchResult) {
+        val item = result.item
+        openPath(if (item.folder) result.parent + FolderLocation(item.id, item.name, item.shareId) else result.parent)
     }
 
     private fun openPath(path: List<FolderLocation>) {
@@ -406,7 +498,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
             if (token != openToken || mutable.value.busy) return@launch
             if (snapshot == null) {
                 action(text(R.string.status_read_folder), retry = { openPath(path) }) {
-                    showFolder(path, fetchFolder(id), System.currentTimeMillis(), stale = false)
+                    showFolder(path, fetchFolder(id, path.last().shareId), System.currentTimeMillis(), stale = false)
                 }
                 return@launch
             }
@@ -420,7 +512,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
             backgroundRefresh = viewModelScope.launch {
                 try {
                     clientMutex.withLock {
-                        val folder = fetchFolder(id)
+                        val folder = fetchFolder(id, path.last().shareId)
                         if (mutable.value.path == path) {
                             showFolder(path, folder, System.currentTimeMillis(), stale = false)
                         }
@@ -434,8 +526,11 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         }
     }
 
-    private suspend fun fetchFolder(id: String): DriveFolder {
-        val folder = client.listFolder(id)
+    private suspend fun fetchFolder(
+        id: String,
+        shareId: String? = mutable.value.path.lastOrNull { it.id == id }?.shareId,
+    ): DriveFolder {
+        val folder = client.listFolder(id, shareId)
         withContext(Dispatchers.IO) { folders.write(FolderSnapshot(folder, System.currentTimeMillis())) }
         if (container.offlineRestore) {
             container.networkAvailable()
@@ -451,17 +546,26 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         }
     }
 
-    fun createFolder(name: String) = changeFolder(
-        text(R.string.status_create_folder), text(R.string.notice_folder_created), 1,
-    ) { id -> client.createFolder(id, checkedName(name)) }
+    fun createFolder(name: String) {
+        if (blockSharedWrite()) return
+        changeFolder(
+            text(R.string.status_create_folder), text(R.string.notice_folder_created), 1,
+        ) { id -> client.createFolder(id, checkedName(name)) }
+    }
 
-    fun rename(item: DriveItem, name: String) = changeFolder(
-        text(R.string.status_rename), text(R.string.notice_renamed), 1,
-    ) { client.rename(item, checkedName(name)) }
+    fun rename(item: DriveItem, name: String) {
+        if (blockSharedWrite(listOf(item))) return
+        changeFolder(
+            text(R.string.status_rename), text(R.string.notice_renamed), 1,
+        ) { client.rename(item, checkedName(name)) }
+    }
 
-    fun trash(items: List<DriveItem>) = changeFolder(
-        text(R.string.status_trash), text(R.string.notice_trashed), items.size,
-    ) { client.trash(items) }
+    fun trash(items: List<DriveItem>) {
+        if (blockSharedWrite(items)) return
+        changeFolder(
+            text(R.string.status_trash), text(R.string.notice_trashed), items.size,
+        ) { client.trash(items) }
+    }
 
     fun openLibrary(kind: LibraryKind) {
         mutable.update {
@@ -480,7 +584,10 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         loadLibrary(library.kind, append = true)
     }
 
+    private var libraryRequestId = 0L
+
     fun closeLibrary() {
+        libraryRequestId++
         mutable.update { it.copy(library = null) }
     }
 
@@ -489,7 +596,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         when {
             item.folder -> {
                 mutable.update { it.copy(library = null) }
-                openPath(rootPath + FolderLocation(item.id, item.name))
+                openPath(rootPath + FolderLocation(item.id, item.name, item.shareId))
             }
             item.previewMime() != null -> preview(item)
         }
@@ -528,6 +635,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
             if (start.kind != kind) return@launch
             val page = if (append) start.nextPage else null
             if (append && page == null) return@launch
+            val requestId = ++libraryRequestId
             mutable.update { it.copy(library = it.library?.copy(loading = !append, moreLoading = append, error = null)) }
             try {
                 clientMutex.withLock {
@@ -535,20 +643,24 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
                         LibraryState(kind, items = client.trashFolder().items)
                     } else {
                         val result = client.listDrive(kind.api, page)
-                        val existing = if (append) mutable.value.library?.items.orEmpty() else emptyList()
+                        val existing = if (append) start.items else emptyList()
                         LibraryState(
                             kind,
                             items = (existing + result.items).distinctBy { it.id },
-                            nextPage = result.nextPage,
+                            nextPage = result.nextPage?.takeUnless { it == page },
                         )
                     }
-                    if (mutable.value.library?.kind == kind) mutable.update { it.copy(library = loaded) }
+                    mutable.update { if (libraryRequestId == requestId && it.library?.kind == kind) it.copy(library = loaded) else it }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 mutable.update {
-                    it.copy(library = it.library?.copy(loading = false, moreLoading = false, error = messageFor(e)))
+                    if (libraryRequestId == requestId && it.library?.kind == kind) {
+                        it.copy(library = it.library.copy(loading = false, moreLoading = false, error = messageFor(e)))
+                    } else {
+                        it
+                    }
                 }
             }
         }
@@ -572,6 +684,8 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         get() = when (this) {
             LibraryKind.FAVORITES -> DriveListKind.FAVORITES
             LibraryKind.RECENT -> DriveListKind.RECENT
+            LibraryKind.SHARED_BY_ME -> DriveListKind.SHARED_BY_ME
+            LibraryKind.SHARED_WITH_ME -> DriveListKind.SHARED_WITH_ME
             LibraryKind.TRASH -> throw IllegalStateException("Recently Deleted has its own endpoint")
         }
 
@@ -622,6 +736,11 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     }
 
     fun move(items: List<DriveItem>, destination: String) {
+        if (blockSharedWrite(items)) return
+        if (mutable.value.moveDestination?.path?.lastOrNull()?.shareId != null) {
+            mutable.update { it.copy(notice = text(R.string.shared_read_only)) }
+            return
+        }
         if (items.any { it.id == destination } || mutable.value.path.lastOrNull()?.id == destination) {
             mutable.update {
                 it.copy(
@@ -664,7 +783,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
                 throw e
             } catch (e: Exception) {
                 try {
-                    showFolder(path, fetchFolder(id), System.currentTimeMillis(), stale = false)
+                    showFolder(path, fetchFolder(id, path.last().shareId), System.currentTimeMillis(), stale = false)
                 } catch (refreshError: CancellationException) {
                     throw refreshError
                 } catch (_: Exception) {
@@ -673,7 +792,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
             }
             val notice = if (changed == count) success else text(R.string.notice_partial, changed, count)
             mutable.update { it.copy(notice = notice) }
-            showFolder(path, fetchFolder(id), System.currentTimeMillis(), stale = false)
+            showFolder(path, fetchFolder(id, path.last().shareId), System.currentTimeMillis(), stale = false)
             if (changed < count) throw AppleApiException(0, text(R.string.error_incomplete, count - changed), ApiFailure.INCOMPLETE, listOf(count - changed))
         }
 
@@ -689,7 +808,10 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
 
     fun downloadAll(items: List<DriveItem>, tree: Uri) {
         if (items.isEmpty()) return
-        persistTree(tree)
+        if (!persistTree(tree)) {
+            mutable.update { it.copy(notice = text(R.string.transfer_failure_permission)) }
+            return
+        }
         viewModelScope.launch {
             val path = mutable.value.path
             val folderName = folderLabel(path)
@@ -707,6 +829,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     }
 
     fun uploadFolder(tree: Uri) {
+        if (blockSharedWrite()) return
         persistTree(tree)
         viewModelScope.launch {
             val raw = withContext(Dispatchers.IO) { documentName(tree) }
@@ -717,6 +840,10 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
 
     fun resolveFolderUpload(replaceExisting: Boolean) {
         val pending = mutable.value.pendingFolderUpload ?: return
+        if (blockSharedWrite()) {
+            mutable.update { it.copy(pendingFolderUpload = null) }
+            return
+        }
         mutable.update { it.copy(pendingFolderUpload = null) }
         val path = mutable.value.path
         val batch = transfers.newBatch()
@@ -729,41 +856,63 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     }
 
     fun enqueueUploads(sources: List<Uri>) {
-        if (sources.isEmpty()) return
+        if (sources.isEmpty() || mutable.value.pendingUpload != null) return
+        if (blockSharedWrite()) return
+        val target = mutable.value
         viewModelScope.launch {
-            val path = mutable.value.path
+            val path = target.path
             val folderName = folderLabel(path)
             val names = withContext(Dispatchers.IO) { sources.map(::displayName) }
             val totals = withContext(Dispatchers.IO) { sources.map(::sizeOf) }
             val persisted = withContext(Dispatchers.IO) { sources.map { persistRead(it) } }
-            val items = mutable.value.items
-            val conflicts = items.filter { item -> names.any { it.equals(item.name, ignoreCase = true) } }
-            if (mutable.value.pendingUpload != null) {
-                startUploads(PendingUpload(path.last().id, folderName, sources, names, totals, persisted, emptyList()), replace = false)
-                return@launch
+            val existing = target.items.associateBy { it.name.lowercase() }
+            val seen = mutableSetOf<String>()
+            val conflicts = buildMap {
+                names.forEachIndexed { index, name ->
+                    val key = name.lowercase()
+                    val match = existing[key]
+                    if (!seen.add(key)) put(index, null)
+                    else if (match != null) put(index, match.takeUnless { it.folder })
+                }
             }
-            val pending = PendingUpload(path.last().id, folderName, sources, names, totals, persisted, conflicts)
-            if (conflicts.isEmpty()) startUploads(pending, replace = false)
+            if (mutable.value.pendingUpload != null) return@launch
+            val pending = PendingUpload(path.last().id, folderName, sources, names, totals, persisted, conflicts, existing.keys + names.map { it.lowercase() })
+            if (conflicts.isEmpty()) startUploads(pending, emptyMap())
             else mutable.update { it.copy(pendingUpload = pending) }
         }
     }
 
-    fun resolveUploadConflicts(replace: Boolean) {
+    fun resolveUploadConflicts(choices: Map<Int, UploadConflictChoice>) {
         val pending = mutable.value.pendingUpload ?: return
-        val canReplace = pending.conflicts.none { it.folder }
+        if (blockSharedWrite()) {
+            mutable.update { it.copy(pendingUpload = null) }
+            return
+        }
         mutable.update { it.copy(pendingUpload = null) }
-        startUploads(pending, replace && canReplace)
+        startUploads(pending, choices)
     }
 
     fun cancelPendingUpload() {
         mutable.update { it.copy(pendingUpload = null) }
     }
 
-    private fun startUploads(pending: PendingUpload, replace: Boolean) {
+    private fun startUploads(pending: PendingUpload, choices: Map<Int, UploadConflictChoice>) {
+        val indexes = pending.sources.indices.filter { choices[it] != UploadConflictChoice.SKIP }
+        if (indexes.isEmpty()) return
+        val reservedNames = pending.reservedNames.toMutableSet()
         val batch = transfers.newBatch()
-        pending.sources.forEachIndexed { index, source ->
-            val name = pending.names.getOrElse(index) { text(R.string.upload_unnamed) }
-            val conflict = if (replace) pending.conflicts.firstOrNull { it.name.equals(name, true) && !it.folder } else null
+        indexes.forEach { index ->
+            val source = pending.sources[index]
+            val original = pending.names[index]
+            val conflict = pending.conflicts[index].takeIf { choices[index] == UploadConflictChoice.REPLACE }
+            val name = if (conflict != null || index !in pending.conflicts) original else {
+                val dot = original.lastIndexOf('.').takeIf { it > 0 } ?: original.length
+                val stem = original.substring(0, dot)
+                val extension = original.substring(dot)
+                generateSequence(1) { it + 1 }
+                    .map { "$stem ($it)$extension" }
+                    .first { reservedNames.add(it.lowercase()) }
+            }
             transfers.enqueueUpload(
                 batch = batch,
                 folderId = pending.folderId,
@@ -775,7 +924,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
                 sourcePersisted = pending.persisted.getOrNull(index) == true,
             )
         }
-        mutable.update { it.copy(notice = plural(R.plurals.plural_uploads_queued, pending.sources.size, pending.sources.size)) }
+        mutable.update { it.copy(notice = plural(R.plurals.plural_uploads_queued, indexes.size, indexes.size)) }
     }
 
     private fun displayName(uri: Uri): String {
@@ -817,23 +966,83 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
 
     private fun folderLabel(path: List<FolderLocation> = mutable.value.path): String = path.joinToString(" / ") { it.name }
 
-    fun cancelTransfer(id: Long) = transfers.cancel(id)
+    fun cancelTransfer(id: Long) {
+        mutable.update { if (it.pendingPreview?.id == id) it.copy(pendingPreview = null) else it }
+        transfers.cancel(id)
+    }
 
     fun retryTransfer(id: Long) {
         mutable.value.transfers.firstOrNull { it.id == id }?.let { announcedBatches.remove(it.batch) }
         transfers.retry(id)
     }
 
-    fun cancelAllTransfers() = transfers.cancelAll()
+    fun retryTransferBatch(batch: Long) {
+        announcedBatches.remove(batch)
+        transfers.retryBatch(batch)
+    }
+
+    fun cancelAllTransfers() {
+        mutable.update { it.copy(pendingPreview = null) }
+        transfers.cancelAll()
+    }
 
     fun clearTransferHistory() = transfers.clearFinished()
 
     fun preview(item: DriveItem) {
         val mime = item.previewMime() ?: return
-        transfers.enqueuePreview(item, mime)
+        // Images open in a gallery over the rest of the folder; audio keeps the single-file flow.
+        if (mime.startsWith("image/")) {
+            val siblings = (mutable.value.library?.items ?: mutable.value.items)
+                .filter { it.previewMime()?.startsWith("image/") == true }
+            val images = (siblings.ifEmpty { listOf(item) } + item).distinctBy { it.id }
+            val job = transfers.enqueuePreview(item, mime)
+            val cached = if (job.status == TransferStatus.DONE) job.destination else null
+            val slots = images.map {
+                if (it.id == item.id) PreviewImage(it, cached, loading = cached == null) else PreviewImage(it)
+            }
+            mutable.update {
+                it.copy(
+                    preview = null,
+                    pendingPreview = null,
+                    previewImages = slots,
+                    previewStart = slots.indexOfFirst { slot -> slot.item.id == item.id }.coerceAtLeast(0),
+                )
+            }
+            return
+        }
+        val job = transfers.enqueuePreview(item, mime)
+        if (job.status == TransferStatus.DONE) {
+            val path = job.destination ?: return
+            mutable.update { it.copy(pendingPreview = null, preview = PreviewFile(path, mime, item.name)) }
+        } else {
+            mutable.update { it.copy(pendingPreview = job, preview = null) }
+        }
     }
 
-    fun consumePreview() { mutable.update { it.copy(preview = null) } }
+    /** Starts caching the gallery image the pager just landed on. */
+    fun ensurePreviewImage(id: String) {
+        val slot = mutable.value.previewImages.firstOrNull { it.item.id == id } ?: return
+        if (slot.path != null || slot.loading) return
+        val mime = slot.item.previewMime() ?: return
+        mutable.update {
+            it.copy(previewImages = it.previewImages.map { image ->
+                if (image.item.id == id) image.copy(loading = true) else image
+            })
+        }
+        val job = transfers.enqueuePreview(slot.item, mime)
+        val path = if (job.status == TransferStatus.DONE) job.destination else null
+        if (path != null) {
+            mutable.update {
+                it.copy(previewImages = it.previewImages.map { image ->
+                    if (image.item.id == id) image.copy(path = path, loading = false) else image
+                })
+            }
+        }
+    }
+
+    fun consumePreview() {
+        mutable.update { it.copy(preview = null, previewImages = emptyList(), previewStart = 0) }
+    }
 
     fun consumeNotice() { mutable.update { it.copy(notice = null) } }
 
@@ -958,7 +1167,26 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
                 val job = event.job
                 if (job.kind == TransferKind.PREVIEW) {
                     val path = job.destination ?: return
-                    mutable.update { it.copy(preview = PreviewFile(path, job.previewMime.orEmpty(), job.name)) }
+                    val previewId = job.item?.id
+                    mutable.update { current ->
+                        val images = if (previewId == null) {
+                            current.previewImages
+                        } else {
+                            current.previewImages.map { image ->
+                                if (image.item.id == previewId) image.copy(path = path, loading = false) else image
+                            }
+                        }
+                        when {
+                            current.pendingPreview?.id == job.id -> current.copy(
+                                pendingPreview = null,
+                                preview = PreviewFile(path, job.previewMime.orEmpty(), job.name),
+                                previewImages = images,
+                            )
+                            previewId != null && current.previewImages.any { it.item.id == previewId } ->
+                                current.copy(previewImages = images)
+                            else -> current
+                        }
+                    }
                     transfers.forget(job.id)
                     return
                 }
@@ -971,8 +1199,24 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
             is TransferEvent.Failed -> {
                 val job = event.job
                 if (job.kind == TransferKind.PREVIEW) {
-                    mutable.update {
-                        it.copy(notice = text(R.string.preview_failed, job.name, transferFailureText(job.failure, strings)))
+                    val previewId = job.item?.id
+                    mutable.update { current ->
+                        val images = if (previewId == null) {
+                            current.previewImages
+                        } else {
+                            current.previewImages.map { image ->
+                                if (image.item.id == previewId) image.copy(loading = false) else image
+                            }
+                        }
+                        if (current.pendingPreview?.id == job.id) {
+                            current.copy(
+                                pendingPreview = null,
+                                notice = text(R.string.preview_failed, job.name, transferFailureText(job.failure, strings)),
+                                previewImages = images,
+                            )
+                        } else {
+                            current.copy(previewImages = images)
+                        }
                     }
                     transfers.forget(job.id)
                     return
@@ -995,7 +1239,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
             delay(700L)
             if (mutable.value.busy) return@launch
             clientMutex.withLock {
-                val folder = runCatching { fetchFolder(folderId) }.getOrNull() ?: return@withLock
+                val folder = runCatching { fetchFolder(folderId) }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return@withLock
                 if (mutable.value.path.lastOrNull()?.id == folderId) {
                     showFolder(mutable.value.path, folder, System.currentTimeMillis(), stale = false)
                 }

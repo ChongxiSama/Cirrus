@@ -5,8 +5,9 @@
 
 package us.chongxi.cirrus.ui
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,10 +37,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -58,10 +61,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import us.chongxi.cirrus.R
 import us.chongxi.cirrus.api.DriveItem
-import java.io.File
 
 /**
  * The web client's flat Drive lists: Recently Deleted, favorites, recents and the two sharing
@@ -73,36 +74,31 @@ internal fun LibraryScreen(
     state: CirrusState,
     model: CirrusViewModel,
     copyDiagnostics: () -> Unit,
+    navigationActive: Boolean,
+    onBrowseFolder: () -> Unit,
 ) {
     val library = state.library ?: return
-    val context = LocalContext.current
-    val previewUnavailable = stringResource(R.string.preview_unavailable)
     val snackbar = remember { SnackbarHostState() }
     var confirmDelete by remember { mutableStateOf<DriveItem?>(null) }
     var confirmEmpty by remember { mutableStateOf(false) }
+    val saveSharedFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val item = model.downloadSelection
+        model.downloadSelection = null
+        if (uri != null && item != null) model.download(item, uri)
+    }
 
     LaunchedEffect(state.notice) {
         state.notice?.let { snackbar.showSnackbar(it); model.consumeNotice() }
     }
-    // Previews are staged by the transfer layer and handed to the system viewer here too, because
-    // DriveBrowser is not composed while this screen is open.
-    LaunchedEffect(state.preview) {
-        val preview = state.preview ?: return@LaunchedEffect
-        val uri = runCatching {
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(preview.path))
-        }.getOrNull()
-        val opened = uri != null && runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, preview.mime)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.isSuccess
-        if (!opened) snackbar.showSnackbar(previewUnavailable)
-        model.consumePreview()
+    val pendingPreview = state.pendingPreview?.let { request ->
+        state.transfers.firstOrNull { it.id == request.id } ?: request
     }
+    if (pendingPreview != null) {
+        PreviewDownloadDialog(pendingPreview) { model.cancelTransfer(pendingPreview.id) }
+    }
+    FilePreview(state, model, snackbar)
     // Always consume back while the list is open, so a running action cannot close the activity.
-    BackHandler { if (!state.busy) model.closeLibrary() }
+    BackHandler(enabled = navigationActive) { if (!state.busy) model.closeLibrary() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -110,7 +106,7 @@ internal fun LibraryScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(library.kind.titleRes)) },
+                title = { Text(stringResource(if (library.kind.isShared) R.string.library_shared_title else library.kind.titleRes)) },
                 navigationIcon = {
                     IconButton(onClick = model::closeLibrary, enabled = !state.busy) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
@@ -133,6 +129,18 @@ internal fun LibraryScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (library.kind.isShared) {
+                val tabs = listOf(LibraryKind.SHARED_WITH_ME, LibraryKind.SHARED_BY_ME)
+                PrimaryTabRow(selectedTabIndex = tabs.indexOf(library.kind)) {
+                    tabs.forEach { kind ->
+                        Tab(
+                            selected = kind == library.kind,
+                            onClick = { if (kind != library.kind) model.openLibrary(kind) },
+                            text = { Text(stringResource(kind.titleRes)) },
+                        )
+                    }
+                }
+            }
             if (library.kind == LibraryKind.TRASH) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -177,7 +185,20 @@ internal fun LibraryScreen(
                                 item = item,
                                 trash = library.kind == LibraryKind.TRASH,
                                 busy = state.busy,
-                                onOpen = { model.openLibraryItem(item) },
+                                onOpen = {
+                                    if (!state.busy) {
+                                        if (item.folder) onBrowseFolder()
+                                        model.openLibraryItem(item)
+                                    }
+                                },
+                                onDownload = if (library.kind.isShared && !item.folder) {
+                                    {
+                                        model.downloadSelection = item
+                                        saveSharedFile.launch(item.name)
+                                    }
+                                } else {
+                                    null
+                                },
                                 onRestore = { model.restoreFromTrash(listOf(item)) },
                                 onDelete = { confirmDelete = item },
                             )
@@ -241,6 +262,7 @@ private fun LibraryRow(
     trash: Boolean,
     busy: Boolean,
     onOpen: () -> Unit,
+    onDownload: (() -> Unit)?,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -289,6 +311,12 @@ private fun LibraryRow(
                             enabled = openable,
                             onClick = { menu = false; onOpen() },
                         )
+                        if (onDownload != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_download)) },
+                                onClick = { menu = false; onDownload() },
+                            )
+                        }
                     }
                 }
             }
@@ -317,6 +345,8 @@ private fun EmptyLibrary(kind: LibraryKind) {
                     LibraryKind.TRASH -> R.string.library_empty_trash
                     LibraryKind.RECENT -> R.string.library_empty_recent
                     LibraryKind.FAVORITES -> R.string.library_empty_favorites
+                    LibraryKind.SHARED_BY_ME -> R.string.library_empty_shared_by_me
+                    LibraryKind.SHARED_WITH_ME -> R.string.library_empty_shared_with_me
                 },
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
@@ -209,52 +210,38 @@ internal class TransferManager(
         addAll(listOf(job))
     }
 
-    fun enqueuePreview(item: DriveItem, mime: String) {
+    fun enqueuePreview(item: DriveItem, mime: String): TransferJob {
         val superseded = synchronized(lock) {
             jobs.filter { it.kind == TransferKind.PREVIEW && it.active && it.item?.documentId != item.documentId }
                 .map { it.id }
         }
         superseded.forEach(::cancel)
+        val existing = synchronized(lock) {
+            jobs.firstOrNull { it.kind == TransferKind.PREVIEW && it.item?.documentId == item.documentId && it.active }
+        }
+        if (existing != null) return existing
+
         val path = previewFile(item)
+        val job = newJob(
+            batch = 0,
+            kind = TransferKind.PREVIEW,
+            name = item.name,
+            folderId = "",
+            folderName = "",
+            destination = path.path,
+            item = item,
+            previewMime = mime,
+            total = item.size,
+            ephemeral = true,
+        )
         val size = item.size
         if (size != null && path.isFile && path.length() == size) {
             path.setLastModified(System.currentTimeMillis())
             prunePreviews(path)
-            val job = newJob(
-                batch = 0,
-                kind = TransferKind.PREVIEW,
-                name = item.name,
-                folderId = "",
-                folderName = "",
-                destination = path.path,
-                item = item,
-                previewMime = mime,
-                total = size,
-                ephemeral = true,
-            ).copy(status = TransferStatus.DONE, done = size, finishedAt = System.currentTimeMillis())
-            scope.launch { _events.emit(TransferEvent.Completed(job)) }
-            return
+            return job.copy(status = TransferStatus.DONE, done = size, finishedAt = System.currentTimeMillis())
         }
-        val existing = synchronized(lock) {
-            jobs.firstOrNull { it.kind == TransferKind.PREVIEW && it.item?.documentId == item.documentId && it.active }
-        }
-        if (existing != null) return
-        addAll(
-            listOf(
-                newJob(
-                    batch = 0,
-                    kind = TransferKind.PREVIEW,
-                    name = item.name,
-                    folderId = "",
-                    folderName = "",
-                    destination = path.path,
-                    item = item,
-                    previewMime = mime,
-                    total = item.size,
-                    ephemeral = true,
-                ),
-            ),
-        )
+        addAll(listOf(job))
+        return job
     }
 
     fun enqueueFolderUpload(
@@ -297,18 +284,24 @@ internal class TransferManager(
         )
     }
 
-    fun retry(id: Long) {
+    fun retry(id: Long) = retryFailed { it.id == id }
+
+    fun retryBatch(batch: Long) = retryFailed { it.batch == batch }
+
+    private fun retryFailed(matches: (TransferJob) -> Boolean) {
         synchronized(lock) {
-            val index = jobs.indexOfFirst { it.id == id && it.status == TransferStatus.FAILED }
-            if (index < 0) return
-            val updated = jobs[index].copy(
-                status = TransferStatus.QUEUED,
-                failure = null,
-                done = 0L,
-                finishedAt = null,
-            )
-            jobs[index] = updated
-            launchLocked(updated)
+            val indexes = jobs.indices.filter { jobs[it].status == TransferStatus.FAILED && matches(jobs[it]) }
+            if (indexes.isEmpty()) return
+            indexes.forEach { index ->
+                val updated = jobs[index].copy(
+                    status = TransferStatus.QUEUED,
+                    failure = null,
+                    done = 0L,
+                    finishedAt = null,
+                )
+                jobs[index] = updated
+                launchLocked(updated)
+            }
             refreshLocked()
         }
         persist(true)
@@ -505,7 +498,7 @@ internal class TransferManager(
             uploadSource(job, file, uri, job.cloudName ?: job.name)
         } else {
             val temp = temporaryName(job)
-            val listing = runCatching { client.listFolder(job.folderId) }.getOrNull()
+            val listing = runCatching { client.listFolder(job.folderId) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             if (listing != null) {
                 folders.write(FolderSnapshot(listing, System.currentTimeMillis()))
                 val oldPresent = listing.items.any { it.id == replace.id }
@@ -686,7 +679,7 @@ internal class TransferManager(
             issues += FailureKind.TOO_DEEP
             return
         }
-        val listing = client.listFolder(folder.id)
+        val listing = client.listFolder(folder.id, folder.shareId)
         folders.write(FolderSnapshot(listing, System.currentTimeMillis()))
         if (!listing.complete) issues += FailureKind.INCOMPLETE_LIST
         val existing = saf.children(parent).associateBy { it.name }.toMutableMap()
@@ -827,7 +820,7 @@ internal class TransferManager(
     private suspend fun awaitItem(folderId: String, documentId: String, name: String): DriveItem? {
         repeat(7) { attempt ->
             if (attempt > 0) delay(400L * attempt)
-            val listing = runCatching { client.listFolder(folderId) }.getOrNull() ?: return@repeat
+            val listing = runCatching { client.listFolder(folderId) }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return@repeat
             folders.write(FolderSnapshot(listing, System.currentTimeMillis()))
             listing.items.firstOrNull { it.documentId == documentId || it.name == name }?.let { return it }
         }
@@ -1032,23 +1025,37 @@ internal class TransferManager(
     }
 
     private fun trimLocked() {
-        val done = jobs.filter { it.status == TransferStatus.DONE }.sortedBy { it.finishedAt ?: 0L }
-        val excess = done.size - 60
-        if (excess > 0) jobs.removeAll(done.take(excess).toSet())
+        val kept = recentBatchIds(jobs, completedLimit = 20)
+        val newestPreview = jobs.lastOrNull { it.ephemeral && it.status == TransferStatus.DONE }
+        jobs.removeAll { it.batch !in kept || (it.ephemeral && it.status == TransferStatus.DONE && it != newestPreview) }
+    }
+
+    private fun recentBatchIds(entries: List<TransferJob>, completedLimit: Int): Set<Long> {
+        val batches = entries.groupBy { it.batch }
+        val (pending, completed) = batches.entries.partition { (_, batch) ->
+            batch.any { it.status != TransferStatus.DONE }
+        }
+        val recent = completed.sortedByDescending { (_, batch) -> batch.maxOf { it.finishedAt ?: 0L } }
+            .take(completedLimit)
+        return (pending + recent).mapTo(mutableSetOf()) { it.key }
     }
 
     private fun persist(force: Boolean) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastPersist < 1_000L) return
-        lastPersist = now
-        val payload = synchronized(lock) {
-            val finished = jobs.filter { it.status == TransferStatus.DONE }
-                .sortedByDescending { it.finishedAt ?: 0L }
-                .take(40)
-            val kept = jobs.filter { it.status != TransferStatus.DONE && !it.ephemeral } + finished
-            TransferStore.Payload(nextId, kept.sortedBy { it.id })
+        synchronized(storeLock) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!force && now - lastPersist < 1_000L) return
+            val payload = synchronized(lock) {
+                val durableJobs = jobs.filterNot { it.ephemeral }
+                val kept = recentBatchIds(durableJobs, completedLimit = 10)
+                TransferStore.Payload(nextId, durableJobs.filter { it.batch in kept }.sortedBy { it.id })
+            }
+            try {
+                store.save(payload)
+                lastPersist = now
+            } catch (_: IOException) {
+                Log.w("CirrusTransfer", "Could not save the transfer queue")
+            }
         }
-        synchronized(storeLock) { runCatching { store.save(payload) } }
     }
 
     private fun syncService() {
