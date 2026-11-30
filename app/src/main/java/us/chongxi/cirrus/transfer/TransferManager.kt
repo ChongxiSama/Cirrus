@@ -555,7 +555,7 @@ internal class TransferManager(
         val item = job.item ?: throw TransferFault(FailureKind.DATA)
         val target = resolveDestination(job, item) ?: throw TransferFault(FailureKind.PERMISSION)
         val created = target.second
-        if (created != null || job.tree == null) {
+        if (created != null) {
             try {
                 client.download(item, target.first, progress(job.id))
             } catch (c: CancellationException) {
@@ -567,6 +567,8 @@ internal class TransferManager(
             }
             return
         }
+        // Existing documents (tree downloads and single-file targets) are written to a cache
+        // temp first, so a network failure never leaves a truncated destination behind.
         val directory = File(context.cacheDir, "downloads").apply { mkdirs() }
         val temp = File(directory, "${job.id}-${stagedName(item.name)}.part")
         val coroutine = currentCoroutineContext()
@@ -937,6 +939,7 @@ internal class TransferManager(
             val index = jobs.indexOfFirst { it.id == id }
             if (index < 0) return
             val current = jobs[index]
+            if (current.status != TransferStatus.RUNNING) return
             val completed = current.copy(
                 status = TransferStatus.DONE,
                 done = current.total ?: current.done,
@@ -962,6 +965,7 @@ internal class TransferManager(
     }
 
     private fun fail(id: Long, throwable: Throwable) {
+        if (synchronized(lock) { jobs.none { it.id == id && it.active } }) return
         val failure = failureOf(throwable)
         synchronized(lock) { speedSamples.remove(id) }
         val job = updateJob(id) {
@@ -1048,11 +1052,38 @@ internal class TransferManager(
     }
 
     private fun syncService() {
-        if (_state.value.active > 0) {
-            runCatching {
-                ContextCompat.startForegroundService(context, Intent(context, TransferService::class.java))
+        if (_state.value.active == 0) return
+        val started = runCatching {
+            ContextCompat.startForegroundService(context, Intent(context, TransferService::class.java))
+        }.isSuccess
+        if (!started) failActive(FailureKind.SERVICE)
+    }
+
+    /** Stops every active job when the foreground service cannot run or hits its time limit. */
+    internal fun failActive(kind: FailureKind) {
+        val failed = mutableListOf<TransferJob>()
+        synchronized(lock) {
+            running.values.forEach { it.cancel() }
+            running.clear()
+            val now = System.currentTimeMillis()
+            jobs.replaceAll { job ->
+                if (!job.active) {
+                    job
+                } else {
+                    job.copy(
+                        status = TransferStatus.FAILED,
+                        failure = TransferFailure(kind),
+                        bytesPerSecond = 0L,
+                        etaMillis = null,
+                        finishedAt = now,
+                    ).also { failed += it }
+                }
             }
+            speedSamples.clear()
+            refreshLocked()
         }
+        persist(true)
+        failed.forEach { _events.tryEmit(TransferEvent.Failed(it)) }
     }
 
     private fun hasActiveDownload(parent: Uri, name: String): Boolean = synchronized(lock) {

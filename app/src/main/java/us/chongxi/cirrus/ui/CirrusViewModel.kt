@@ -916,7 +916,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     }
 
     fun clearCache() {
-        if (mutable.value.cacheBusy || mutable.value.transferActive > 0) return
+        if (mutable.value.cacheBusy || mutable.value.transfers.any { it.active }) return
         mutable.update { it.copy(cacheBusy = true) }
         viewModelScope.launch {
             try {

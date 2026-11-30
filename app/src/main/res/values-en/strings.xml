@@ -371,6 +371,7 @@
     <string name="transfer_failure_tls">Secure connection failed</string>
     <string name="transfer_failure_io">Transfer did not finish. Try again.</string>
     <string name="transfer_failure_storage">Not enough local storage</string>
+    <string name="transfer_failure_service">Background transfer could not start. Open the app and retry.</string>
     <string name="transfer_failure_apple">Apple returned an error (HTTP %1$d)</string>
     <string name="transfer_failure_data">Apple returned unreadable data</string>
     <string name="transfer_failure_invalid">The action could not be completed</string>

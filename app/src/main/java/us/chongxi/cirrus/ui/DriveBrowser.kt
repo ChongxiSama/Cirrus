@@ -913,7 +913,7 @@ private fun MoveSheet(
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.medium)
                                 .combinedClickable(
-                                    enabled = !current.loading && current.error == null,
+                                    enabled = !current.loading && current.error == null && folder.id !in movingIds,
                                     onClick = { onEnter(folder) },
                                     onLongClick = {},
                                 ),

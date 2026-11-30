@@ -215,7 +215,7 @@ internal class TrustedDeviceBridge(
             if (legacy) {
                 val result = request("/verify/trusteddevice/securitycode", JSONObject().put("securityCode", JSONObject().put("code", code)))
                 if (result.status == 409 && result.json().optJSONObject("securityCode")?.optBoolean("valid") != true)
-                    throw AppleApiException(409, "设备验证码未被接受，请重新发送验证请求")
+                    throw AppleApiException(409, "设备验证码未被接受，请重新发送验证请求", ApiFailure.CODE_INVALID)
                 return
             }
             BridgeProver(push.getString("salt"), code).use { prover ->

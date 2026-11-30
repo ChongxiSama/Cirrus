@@ -368,6 +368,7 @@ internal fun transferFailureText(failure: TransferFailure?, context: Context): S
         FailureKind.TLS -> context.getString(R.string.transfer_failure_tls)
         FailureKind.IO -> context.getString(R.string.transfer_failure_io)
         FailureKind.STORAGE -> context.getString(R.string.transfer_failure_storage)
+        FailureKind.SERVICE -> context.getString(R.string.transfer_failure_service)
         FailureKind.APPLE -> if (failure.status > 0) {
             context.getString(R.string.transfer_failure_apple, failure.status)
         } else {

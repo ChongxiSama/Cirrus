@@ -371,6 +371,7 @@
     <string name="transfer_failure_tls">安全连接验证失败</string>
     <string name="transfer_failure_io">传输未完成，请重试</string>
     <string name="transfer_failure_storage">本机存储空间不足</string>
+    <string name="transfer_failure_service">后台传输服务无法启动，请回到应用后重试</string>
     <string name="transfer_failure_apple">Apple 返回错误（HTTP %1$d）</string>
     <string name="transfer_failure_data">Apple 返回的数据无法读取</string>
     <string name="transfer_failure_invalid">操作无法完成</string>

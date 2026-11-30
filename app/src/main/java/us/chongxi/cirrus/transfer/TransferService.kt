@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.text.format.Formatter
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -31,6 +32,7 @@ import us.chongxi.cirrus.R
 internal const val ACTION_CANCEL_TRANSFERS = "us.chongxi.cirrus.action.CANCEL_TRANSFERS"
 private const val CHANNEL_ID = "cirrus-transfers"
 private const val NOTIFICATION_ID = 41
+private const val WAKE_LOCK_TIMEOUT_MS = 6L * 60 * 60 * 1000
 
 internal class TransferService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -54,7 +56,13 @@ internal class TransferService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val snapshot = manager.state.value
-        startForegroundInternal(snapshot)
+        try {
+            startForegroundInternal(snapshot)
+        } catch (_: Exception) {
+            manager.failActive(FailureKind.SERVICE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (snapshot.active > 0) hadActive = true
         manager.resume(startService = false)
         if (manager.state.value.active == 0) {
@@ -63,6 +71,14 @@ internal class TransferService : Service() {
             stopSelf()
         }
         return START_STICKY
+    }
+
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        manager.failActive(FailureKind.TIMEOUT)
+        releaseWake()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
     }
 
     override fun onDestroy() {
@@ -208,7 +224,7 @@ internal class TransferService : Service() {
         if (wakeLock?.isHeld == true) return
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cirrus:transfers")
-            .apply { setReferenceCounted(false); acquire() }
+            .apply { setReferenceCounted(false); acquire(WAKE_LOCK_TIMEOUT_MS) }
     }
 
     private fun releaseWake() {
