@@ -1,19 +1,20 @@
 # Cirrus
 
-A native iCloud Drive client for Android.
+A native iCloud client for Android.
 
 [中文](README.zh.md)
 
-Sign in directly with your Apple Account. SRP and two-factor authentication run locally; files are browsed and managed through the iCloud web API. Passwords are never stored, the session is encrypted with Android Keystore, and there is no analytics, advertising, or crash reporting.
+Sign in directly with your Apple Account. SRP and two-factor authentication run locally; files, photos, and account data are accessed through the iCloud web APIs. Passwords are never stored, the session is encrypted with Android Keystore, and there is no analytics, advertising, or crash reporting.
 
 > Unofficial client, not affiliated with Apple.
 
 ## Features
 
-- Native sign-in, two-factor authentication, and Advanced Data Protection support
-- Plus the usual cloud-drive features
-
-More powerful features are in development.
+- **Native Authentication**: SRP sign-in, two-factor authentication, and Advanced Data Protection support
+- **iCloud Drive**: Browse, search, upload, download, rename, move, and manage Recently Deleted (batch restore/delete)
+- **Built-in File Previews**
+- **System Files Integration**: Built-in Android Storage Access Framework support for direct access in document pickers
+- **iCloud Photos**
 
 ## Limitations
 

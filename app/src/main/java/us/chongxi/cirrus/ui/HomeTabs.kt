@@ -72,7 +72,7 @@ import us.chongxi.cirrus.R
 import us.chongxi.cirrus.ui.theme.AppLanguage
 import us.chongxi.cirrus.ui.theme.ThemeMode
 
-internal enum class HomeTab { DRIVE, ACCOUNT }
+internal enum class HomeTab { DRIVE, PHOTOS, ACCOUNT }
 
 private enum class DrivePage { MENU, BROWSER, LIBRARY }
 
@@ -99,7 +99,7 @@ internal fun CirrusHome(
     }
 
     val tab = HomeTab.entries.firstOrNull { it.name == tabName } ?: HomeTab.DRIVE
-    BackHandler(enabled = tab == HomeTab.ACCOUNT) { tabName = HomeTab.DRIVE.name }
+    BackHandler(enabled = tab != HomeTab.DRIVE) { tabName = HomeTab.DRIVE.name }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val showNavigationRail = maxWidth > maxHeight && maxHeight >= 600.dp
@@ -152,6 +152,10 @@ internal fun CirrusHome(
                             onBrowse = { showBrowser = true },
                             onBackToMenu = { showBrowser = false },
                             onTransfers = { showTransfers = true },
+                        )
+                        HomeTab.PHOTOS -> PhotosScreen(
+                            state = state,
+                            model = model,
                         )
                         HomeTab.ACCOUNT -> AccountScreen(
                             state = state,
@@ -387,6 +391,12 @@ private fun AppNavigationRail(selected: HomeTab, transferCount: Int, onSelect: (
             label = { Text(stringResource(R.string.tab_drive)) },
         )
         NavigationRailItem(
+            selected = selected == HomeTab.PHOTOS,
+            onClick = { onSelect(HomeTab.PHOTOS) },
+            icon = { Icon(CirrusIcons.Image, null) },
+            label = { Text(stringResource(R.string.tab_photos)) },
+        )
+        NavigationRailItem(
             selected = selected == HomeTab.ACCOUNT,
             onClick = { onSelect(HomeTab.ACCOUNT) },
             icon = { Icon(CirrusIcons.Person, null) },
@@ -416,6 +426,12 @@ private fun AppNavigationBar(selected: HomeTab, transferCount: Int, onSelect: (H
                 }
             },
             label = { Text(stringResource(R.string.tab_drive)) },
+        )
+        ShortNavigationBarItem(
+            selected = selected == HomeTab.PHOTOS,
+            onClick = { onSelect(HomeTab.PHOTOS) },
+            icon = { Icon(CirrusIcons.Image, null) },
+            label = { Text(stringResource(R.string.tab_photos)) },
         )
         ShortNavigationBarItem(
             selected = selected == HomeTab.ACCOUNT,

@@ -1,10 +1,17 @@
 package us.chongxi.cirrus.api
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import us.chongxi.cirrus.auth.SessionStore
 
 /** Recovery for partial folder listings: Apple offers no cursor, only a bigger enumerate limit. */
 class FolderRecoveryTest {
@@ -69,5 +76,44 @@ class FolderRecoveryTest {
         )
         assertEquals(1, items.size)
         assertEquals("z", items.single().name)
+    }
+
+    @Test fun firstBatchArrivesBeforeBothRecoveryRequestsRunInParallel() = runBlocking {
+        val published = CountDownLatch(1)
+        val bothStarted = CountDownLatch(2)
+        val http = object : AppleHttp() {
+            override fun request(url: String, method: String, body: String?, headers: Map<String, String>,
+                content: Boolean, length: Long?, writeBody: ((OutputStream) -> Unit)?,
+                readBody: ((InputStream, Long) -> Unit)?, followRedirects: Boolean, redirects: Int): AppleResponse {
+                val path = URL(url).path
+                val json = when {
+                    path.endsWith("/validate") -> """{"dsInfo":{"dsid":"1"},"webservices":{
+                        "drivews":{"url":"https://drivews.icloud.com"},"docws":{"url":"https://docws.icloud.com"}}}"""
+                    path.endsWith("/retrieveItemDetailsInFolders") -> """[{"drivewsid":"root","status":"OK",
+                        "numberOfItems":2,"items":[{"drivewsid":"a","type":"FILE","name":"a"}]}]"""
+                    else -> {
+                        assertTrue(path.startsWith("/v1/enumerate/"))
+                        assertEquals(0L, published.count)
+                        bothStarted.countDown()
+                        assertTrue(bothStarted.await(5, TimeUnit.SECONDS))
+                        if ("/files/" in path) """{"drive_item":[{"drivewsid":"b","type":"FILE","name":"b"}]}"""
+                        else """{"drive_item":[]}"""
+                    }
+                }
+                return AppleResponse(200, json, emptyMap())
+            }
+        }
+        val store = object : SessionStore {
+            override fun load(): String? = null
+            override fun save(json: String) {}
+            override fun clear() {}
+        }
+        val final = ICloudClient(null, http, store).listFolder("root") { first ->
+            assertFalse(first.complete)
+            assertEquals(listOf("a"), first.items.map { it.name })
+            published.countDown()
+        }
+        assertTrue(final.complete)
+        assertEquals(listOf("a", "b"), final.items.map { it.name })
     }
 }

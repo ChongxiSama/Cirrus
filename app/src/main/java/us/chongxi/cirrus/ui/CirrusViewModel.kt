@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -27,6 +28,7 @@ import org.json.JSONException
 import us.chongxi.cirrus.BuildConfig
 import us.chongxi.cirrus.CirrusContainer
 import us.chongxi.cirrus.R
+import us.chongxi.cirrus.api.ArchiveService
 import us.chongxi.cirrus.api.AccountProfile
 import us.chongxi.cirrus.api.ApiFailure
 import us.chongxi.cirrus.api.AppleApiException
@@ -36,7 +38,11 @@ import us.chongxi.cirrus.api.DriveFolder
 import us.chongxi.cirrus.api.DriveItem
 import us.chongxi.cirrus.api.DriveListKind
 import us.chongxi.cirrus.api.DriveNotice
+import us.chongxi.cirrus.api.FamilyInfo
 import us.chongxi.cirrus.api.ICloudClient
+import us.chongxi.cirrus.api.IcloudPlanInfo
+import us.chongxi.cirrus.api.PhotoAlbum
+import us.chongxi.cirrus.api.PhotoCursor
 import us.chongxi.cirrus.api.StorageUsage
 import us.chongxi.cirrus.api.TrustedPhone
 import us.chongxi.cirrus.api.sanitizedUploadName
@@ -146,6 +152,10 @@ internal data class CirrusState(
     val pendingPreview: TransferJob? = null,
     val profile: AccountProfile? = null,
     val avatar: ByteArray? = null,
+    val family: FamilyInfo? = null,
+    val familyLoading: Boolean = false,
+    val icloudPlan: IcloudPlanInfo? = null,
+    val planLoading: Boolean = false,
     val storage: StorageUsage? = null,
     val storageLoading: Boolean = false,
     val storageAt: Long = 0L,
@@ -169,6 +179,9 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     private val rootPath = listOf(FolderLocation(ICloudClient.ROOT, strings.getString(R.string.icloud_drive_root)))
     private val mutable = MutableStateFlow(CirrusState(path = rootPath))
     private val clientMutex = Mutex()
+    private val folderLoads = FolderLoads(viewModelScope) { location, onPartial ->
+        fetchFolder(location.id, location.shareId, onPartial)
+    }
     private var backgroundRefresh: Job? = null
     private var refreshDebounce: Job? = null
     private var pendingRetry: (() -> Unit)? = null
@@ -180,6 +193,10 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     private var storageFetchedAt = 0L
     private var avatarLoading = false
     private var avatarFetchedAt = 0L
+    private var familyLoading = false
+    private var familyFetchedAt = 0L
+    private var planLoading = false
+    private var planFetchedAt = 0L
     val state = mutable.asStateFlow()
     var downloadSelection: DriveItem? = null
 
@@ -229,7 +246,18 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         }
     }
 
-    private fun messageFor(e: Exception): String = when (e) {
+    suspend fun photoAlbums() = clientMutex.withLock { client.photos.albums() }
+    suspend fun photoPage(favorites: Boolean, album: PhotoAlbum?, cursor: PhotoCursor?) =
+        clientMutex.withLock { client.photos.page(favorites, album, cursor) }
+    suspend fun photoThumbnail(url: String) = client.photoThumbnail(url)
+
+    suspend fun accountDevices() = clientMutex.withLock { client.accountDevices() }
+    suspend fun accountArchives(kind: ArchiveService) = clientMutex.withLock { client.accountArchives(kind) }
+    suspend fun restoreAccountArchive(kind: ArchiveService, id: String) = clientMutex.withLock {
+        client.restoreAccountArchive(kind, id)
+    }
+
+    fun messageFor(e: Exception): String = when (e) {
         is AppleApiException -> e.failure?.let { failureText(it, e.args) } ?: e.message ?: text(R.string.error_generic)
         is AppleDnsException -> text(R.string.error_dns_detail, e.host, e.network)
         is VaultException -> text(R.string.error_keystore)
@@ -288,12 +316,17 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         }
     }
 
-    private fun action(status: String, refreshing: Boolean = false, retry: (() -> Unit)? = null, block: suspend () -> Unit) {
+    private fun action(status: String, refreshing: Boolean = false, retry: (() -> Unit)? = null,
+                       navigating: Boolean = false, block: suspend () -> Unit) {
         if (mutable.value.busy) {
             mutable.update { it.copy(notice = text(R.string.notice_busy)) }
             return
         }
         backgroundRefresh?.cancel()
+        val reads = if (navigating) emptyList() else {
+            ++openToken
+            folderLoads.cancel()
+        }
         pendingRetry = retry
         mutable.update {
             it.copy(busy = true, refreshing = refreshing, status = status, error = null, canRetry = false,
@@ -301,6 +334,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         }
         viewModelScope.launch {
             try {
+                reads.joinAll()
                 clientMutex.withLock { block() }
             } catch (e: CancellationException) {
                 throw e
@@ -405,7 +439,11 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         }
         val path = mutable.value.path
         try {
-            showFolder(path, fetchFolder(path.last().id), System.currentTimeMillis(), stale = false)
+            if (mutable.value.cacheAt == null) {
+                showFirstResult(path, folderLoads.start(path.last()))
+            } else {
+                showFolder(path, fetchFolder(path.last().id), System.currentTimeMillis(), stale = false)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -493,35 +531,45 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         }
         val id = path.last().id
         val token = ++openToken
+        backgroundRefresh?.cancel()
+        val existing = folderLoads.pending(path.last())
         viewModelScope.launch {
             val snapshot = withContext(Dispatchers.IO) { folders.read(id) }
             if (token != openToken || mutable.value.busy) return@launch
             if (snapshot == null) {
-                action(text(R.string.status_read_folder), retry = { openPath(path) }) {
-                    showFolder(path, fetchFolder(id, path.last().shareId), System.currentTimeMillis(), stale = false)
+                action(text(R.string.status_read_folder), retry = { openPath(path) }, navigating = true) {
+                    showFirstResult(path, existing ?: folderLoads.start(path.last()))
                 }
                 return@launch
             }
-            backgroundRefresh?.cancel()
             mutable.update {
                 it.copy(error = null, notice = null, sessionExpired = false, cacheAt = snapshot.fetchedAt, cacheStale = false)
             }
             showFolder(path, snapshot.folder, snapshot.fetchedAt, stale = false)
             val fresh = System.currentTimeMillis() - snapshot.fetchedAt < CACHE_FRESH_MS
-            if (fresh && snapshot.folder.complete) return@launch
-            backgroundRefresh = viewModelScope.launch {
-                try {
-                    clientMutex.withLock {
-                        val folder = fetchFolder(id, path.last().shareId)
-                        if (mutable.value.path == path) {
-                            showFolder(path, folder, System.currentTimeMillis(), stale = false)
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    if (mutable.value.path == path) mutable.update { it.copy(cacheStale = true) }
+            if (existing == null && fresh && snapshot.folder.complete) return@launch
+            observeFinal(path, existing ?: folderLoads.start(path.last()))
+        }
+    }
+
+    private suspend fun showFirstResult(path: List<FolderLocation>, load: FolderLoad) {
+        val first = load.first.await()
+        showFolder(path, first, System.currentTimeMillis(), stale = false)
+        if (!first.complete) observeFinal(path, load)
+    }
+
+    private fun observeFinal(path: List<FolderLocation>, load: FolderLoad) {
+        val token = openToken
+        backgroundRefresh = viewModelScope.launch {
+            try {
+                val folder = load.final.await()
+                if (token == openToken && mutable.value.path == path) {
+                    showFolder(path, folder, System.currentTimeMillis(), stale = false)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (token == openToken && mutable.value.path == path) mutable.update { it.copy(cacheStale = true) }
             }
         }
     }
@@ -529,8 +577,9 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
     private suspend fun fetchFolder(
         id: String,
         shareId: String? = mutable.value.path.lastOrNull { it.id == id }?.shareId,
+        onPartial: suspend (DriveFolder) -> Unit = {},
     ): DriveFolder {
-        val folder = client.listFolder(id, shareId)
+        val folder = client.listFolder(id, shareId, onPartial)
         withContext(Dispatchers.IO) { folders.write(FolderSnapshot(folder, System.currentTimeMillis())) }
         if (container.offlineRestore) {
             container.networkAvailable()
@@ -1060,6 +1109,9 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
         client.signOut()
         container.sessionClosed()
         storageFetchedAt = 0
+        avatarFetchedAt = 0
+        familyFetchedAt = 0
+        planFetchedAt = 0
         pendingShare.clear()
         mutable.value = CirrusState(busy = true, restoring = false, path = rootPath)
     }
@@ -1107,6 +1159,50 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
             } catch (_: Exception) {
             } finally {
                 avatarLoading = false
+            }
+        }
+    }
+
+    fun refreshFamily(force: Boolean = false) {
+        if (familyLoading || (!force && System.currentTimeMillis() - familyFetchedAt < 10 * 60_000L)) return
+        familyLoading = true
+        mutable.update { it.copy(familyLoading = true) }
+        viewModelScope.launch {
+            try {
+                client.familyInfo()?.let { info ->
+                    if (mutable.value.screen == Screen.FILES) {
+                        familyFetchedAt = System.currentTimeMillis()
+                        mutable.update { it.copy(family = info) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            } finally {
+                familyLoading = false
+                mutable.update { it.copy(familyLoading = false) }
+            }
+        }
+    }
+
+    fun refreshIcloudPlan(force: Boolean = false) {
+        if (planLoading || (!force && System.currentTimeMillis() - planFetchedAt < 10 * 60_000L)) return
+        planLoading = true
+        mutable.update { it.copy(planLoading = true) }
+        viewModelScope.launch {
+            try {
+                client.icloudPlan()?.let { plan ->
+                    if (mutable.value.screen == Screen.FILES) {
+                        planFetchedAt = System.currentTimeMillis()
+                        mutable.update { it.copy(icloudPlan = plan) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            } finally {
+                planLoading = false
+                mutable.update { it.copy(planLoading = false) }
             }
         }
     }
@@ -1239,6 +1335,7 @@ internal class CirrusViewModel(private val container: CirrusContainer, context: 
             delay(700L)
             if (mutable.value.busy) return@launch
             clientMutex.withLock {
+                folderLoads.cancel(folderId).joinAll()
                 val folder = runCatching { fetchFolder(folderId) }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return@withLock
                 if (mutable.value.path.lastOrNull()?.id == folderId) {
                     showFolder(mutable.value.path, folder, System.currentTimeMillis(), stale = false)

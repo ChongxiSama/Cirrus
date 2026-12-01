@@ -1,23 +1,24 @@
 # Cirrus
 
-Android 上的原生 iCloud Drive 客户端
+Android 上的原生 iCloud 客户端
 
 [English](README.md)
 
-直接使用 Apple 账户登录，本地完成 SRP 与双重认证，通过 iCloud Web 接口浏览和管理文件。密码不保存，会话由 Android Keystore 加密，无分析、广告或崩溃上报。
+直接使用 Apple 账户登录，本地完成 SRP 与双重认证，通过 iCloud Web 接口访问云盘、照片与账户服务。密码不保存，会话由 Android Keystore 加密，无分析、广告或崩溃上报。
 
 > 非官方客户端，与 Apple 无关联
 
 ## 功能
 
-- 原生登录，2-Step 验证，支持高级数据保护
-- 以及正常的云盘该有的功能
-
-更强力的功能正在开发中
+- **原生登录认证**：本地 SRP 登录、双重认证（2FA），支持高级数据保护
+- **iCloud 云盘**：目录浏览、云端搜索、上传下载、重命名、移动，以及最近删除批量恢复/清理
+- **内置文件预览**
+- **系统文件集成**：内置 Android Storage Access Framework，可在文档选择器中直接访问
+- **iCloud 照片**
 
 ## 限制
 
-Android 8.0+，暂不支持云上贵州版 iCloud
+Android 8.0+，暂不支持云上贵州版 iCloud（`icloud.com.cn`）。
 
 ## 构建
 

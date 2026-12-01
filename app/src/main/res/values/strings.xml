@@ -3,7 +3,14 @@
     <string name="app_name">Cirrus</string>
     <string name="icloud_drive_root">iCloud 云盘</string>
     <string name="tab_drive">云盘</string>
+    <string name="tab_photos">相册</string>
     <string name="tab_account">账户</string>
+    <string name="photos_title">相册</string>
+    <string name="photos_filter_all">图库</string>
+    <string name="photos_filter_albums">相簿</string>
+    <string name="photos_filter_favorites">收藏</string>
+    <string name="photos_skeleton_title">iCloud 照片即将上线</string>
+    <string name="photos_skeleton_hint">相册界面骨架已就绪，接入底层照片接口后即可浏览图库与相簿。</string>
 
     <!-- Account tab -->
     <string name="account_unknown">未知账号</string>
@@ -35,6 +42,23 @@
     <string name="storage_almost_full">iCloud 存储空间即将用满</string>
     <string name="storage_over_quota">已超出 iCloud 存储配额</string>
     <string name="storage_paid_plan">iCloud+</string>
+    <string name="plan_source_apple_one">Apple One</string>
+    <string name="plan_source_family">家庭共享</string>
+    <string name="plan_source_purchased">个人订阅</string>
+    <string name="plan_source_comped">赠送方案</string>
+    <string name="plan_source_managed">托管方案</string>
+    <string name="icloud_plus_title">iCloud+ 权益</string>
+    <string name="icloud_plus_enabled">已启用</string>
+    <string name="icloud_plus_unavailable">未启用</string>
+    <string name="feature_cloud_storage">iCloud 云盘存储</string>
+    <string name="feature_private_relay">iCloud 专用代理</string>
+    <string name="feature_hide_my_email">隐藏邮件地址</string>
+    <string name="feature_custom_email">自定义电子邮件域</string>
+    <string name="feature_homekit_video">HomeKit 安防视频</string>
+    <string name="family_card_title">家人共享</string>
+    <string name="family_member_count">%1$d 位成员</string>
+    <string name="family_pending_invites">%1$d 个待接受</string>
+    <string name="family_organizer">组织者</string>
     <string name="cd_refresh_storage">刷新存储信息</string>
     <string name="settings_appearance">外观</string>
     <string name="settings_language">语言</string>
@@ -486,4 +510,30 @@
     <string name="drive_browse_files">浏览文件</string>
     <string name="drive_browse_hint">查看、上传和整理你的文件</string>
     <string name="drive_home_title" translatable="false">iCloud Drive</string>
+    <string name="photos_unnamed_album">未命名相簿</string>
+    <string name="photos_empty">暂无项目</string>
+    <string name="photos_thumbnail">第 %1$d 张照片</string>
+    <string name="account_devices">设备与最近备份</string>
+    <string name="account_devices_summary">已关联的 Apple 设备与备份时间</string>
+    <string name="account_recovery">数据恢复</string>
+    <string name="account_recovery_summary">恢复通讯录与日历历史归档</string>
+    <string name="latest_backup">最近备份：%1$s</string>
+    <string name="no_backup">没有备份记录</string>
+    <string name="no_devices">没有设备</string>
+    <string name="archive_contacts">通讯录</string>
+    <string name="archive_calendars">日历与提醒事项</string>
+    <string name="archive_restore">恢复归档</string>
+    <string name="account_section_icloud">iCloud</string>
+    <string name="account_section_app">应用</string>
+    <string name="icloud_plus_active_count">%1$d 项权益已启用</string>
+    <string name="icloud_plus_summary_default">查看已包含的订阅权益</string>
+    <string name="archive_confirm">将 iCloud 中的%1$s恢复到 %2$s 的版本。这会替换当前数据，并同步到使用此账户的设备。确定恢复吗？</string>
+    <string name="archive_busy">iCloud 正在恢复，请稍候。</string>
+    <string name="archive_submitted">恢复请求已提交。</string>
+    <string name="archive_none">没有可用的归档</string>
+    <string name="price_monthly">%1$s/月</string>
+    <string name="price_yearly">%1$s/年</string>
+    <string name="feature_invites">创建 Apple 活动邀请</string>
+    <string name="feature_domain_purchase">购买自定义邮件域名</string>
+    <string name="feature_private_attestation">私密访问令牌</string>
 </resources>

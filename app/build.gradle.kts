@@ -21,8 +21,8 @@ android {
         applicationId = "us.chongxi.cirrus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
     }
 
     signingConfigs {
@@ -38,9 +38,8 @@ android {
 
     buildTypes {
         release {
-            // Keep R8 off for the first release; turn it on only after testing the release APK.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }

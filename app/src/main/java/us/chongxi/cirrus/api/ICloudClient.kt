@@ -6,6 +6,9 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -42,7 +45,33 @@ internal enum class DriveListKind(val path: String, val limit: Int) {
     SHARED_WITH_ME("sharedToMe", 50),
 }
 internal data class StorageCategory(val key: String, val label: String, val bytes: Long, val color: String? = null)
-internal data class FamilyMember(val name: String, val bytes: Long)
+internal data class FamilyMember(val name: String, val bytes: Long, val dsid: String? = null)
+internal data class FamilyMemberProfile(
+    val dsid: String,
+    val name: String,
+    val appleId: String? = null,
+    val isOrganizer: Boolean = false,
+    val ageGroup: String? = null,
+    val photoBytes: ByteArray? = null,
+)
+internal data class FamilyInfo(
+    val isMember: Boolean,
+    val members: List<FamilyMemberProfile> = emptyList(),
+    val pendingInvitations: Int = 0,
+)
+internal enum class StoragePlanSource { PURCHASED, APPLE_ONE, FAMILY_SHARED, COMPED, MANAGED, UNKNOWN }
+internal data class SubscriptionFeature(
+    val key: String,
+    val canUse: Boolean,
+    val limit: Long? = null,
+    val limitUnits: String? = null,
+)
+internal data class IcloudPlanInfo(
+    val source: StoragePlanSource = StoragePlanSource.UNKNOWN,
+    val features: List<SubscriptionFeature> = emptyList(),
+    val price: String? = null,
+    val renewalPeriod: String? = null,
+)
 internal data class StorageUsage(
     val used: Long,
     val total: Long,
@@ -108,7 +137,8 @@ internal object StorageParser {
                         .joinToString(" ").takeIf(String::isNotBlank)
                     ?: entry.cleanString("appleId")
                     ?: ""
-                FamilyMember(name, bytes)
+                val memberDsid = entry.cleanString("dsid") ?: entry.cleanString("memberId")
+                FamilyMember(name, bytes, memberDsid)
             }.sortedByDescending { it.bytes }
         } ?: emptyList()
         val quota = data.optJSONObject("quotaStatus")
@@ -309,6 +339,7 @@ internal class ICloudClient(private val context: Context?, private val http: App
     val accountName: String get() = account
     val accountProfile: AccountProfile? get() = account.takeIf(String::isNotBlank)?.let { AccountProfile(it, appleId, fullName) }
     @Volatile private var driveGrantedAt = 0L
+    @Volatile private var photosGrantedAt = 0L
     private val folderMeta = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
     private val recovery = Mutex()
     private val bootstrap = Mutex()
@@ -546,15 +577,22 @@ internal class ICloudClient(private val context: Context?, private val http: App
     }
     private fun clear() {
         deviceBridge?.close(); deviceBridge = null; mfaBoot = null; sms = false; phone = null; secondFactorAccepted = false
-        vault.clear(); http.cookies.clear(); http.authState.clear(); dsid = null; services = JSONObject(); driveGrantedAt = 0
+        vault.clear(); http.cookies.clear(); http.authState.clear(); dsid = null; services = JSONObject(); driveGrantedAt = 0; photosGrantedAt = 0
         appleId = null; fullName = null; account = ""; folderMeta.clear(); savedCookies = -1L; servicesLoaded = false
         // Remove the retired prototype's cookies without loading a WebView provider.
         context?.let { File(it.dataDir, "app_webview").deleteRecursively() }
     }
     suspend fun signOut() = withContext(Dispatchers.IO) { clear() }
 
-    suspend fun requestDriveAccess(notice: (DriveNotice) -> Unit = {}) = withContext(Dispatchers.IO) {
-        if (driveGrantedAt > 0 && System.currentTimeMillis() - driveGrantedAt < 6 * 60 * 60 * 1000L) return@withContext
+    suspend fun requestDriveAccess(notice: (DriveNotice) -> Unit = {}) = requestAccess("iclouddrive", notice)
+
+    private suspend fun requestAccess(app: String, notice: (DriveNotice) -> Unit = {}) = withContext(Dispatchers.IO) {
+        val grantedAt = if (app == "photos") photosGrantedAt else driveGrantedAt
+        fun granted() {
+            val now = System.currentTimeMillis()
+            if (app == "photos") photosGrantedAt = now else driveGrantedAt = now
+        }
+        if (grantedAt > 0 && System.currentTimeMillis() - grantedAt < 6 * 60 * 60 * 1000L) return@withContext
         fun webState(): JSONObject {
             var result = http.request(setup("requestWebAccessState"), "POST")
             if (result.status in listOf(401, 421)) {
@@ -569,7 +607,7 @@ internal class ICloudClient(private val context: Context?, private val http: App
             return result.json()
         }
         var state = webState()
-        if (!state.optBoolean("isICDRSDisabled")) { driveGrantedAt = System.currentTimeMillis(); return@withContext }
+        if (!state.optBoolean("isICDRSDisabled")) { granted(); return@withContext }
         if (!state.optBoolean("isDeviceConsentedForPCS", true)) {
             http.request(setup("enableDeviceConsentForPCS"), "POST").check()
             notice(DriveNotice.APPROVE_ON_DEVICE)
@@ -579,10 +617,10 @@ internal class ICloudClient(private val context: Context?, private val http: App
                 throw AppleApiException(0, "等待 Apple 设备批准超时，可点击刷新重试", ApiFailure.DRIVE_TIMEOUT)
         }
         repeat(20) { attempt ->
-            val response = http.request(setup("requestPCS"), "POST", JSONObject().put("appName", "iclouddrive").put("derivedFromUserAction", attempt == 0).toString())
+            val response = http.request(setup("requestPCS"), "POST", JSONObject().put("appName", app).put("derivedFromUserAction", attempt == 0).toString())
             response.check()
             val body = response.json()
-            if (body.optString("status") == "success") { driveGrantedAt = System.currentTimeMillis(); save(force = true); return@withContext }
+            if (body.optString("status") == "success") { granted(); save(force = true); return@withContext }
             if (body.optString("message") !in listOf("Requested the device to upload cookies.", "Cookies not available yet on server."))
                 throw AppleApiException(0, "Apple 尚未允许访问 iCloud 数据，请检查设备上的授权提示", ApiFailure.DRIVE_ACCESS)
             notice(DriveNotice.WAITING_AUTHORIZATION); delay(3_000)
@@ -590,7 +628,29 @@ internal class ICloudClient(private val context: Context?, private val http: App
         throw AppleApiException(0, "等待 Apple 数据授权超时，可点击刷新重试", ApiFailure.DRIVE_TIMEOUT)
     }
 
-    suspend fun listFolder(id: String, shareId: String? = null): DriveFolder = withContext(Dispatchers.IO) {
+    private suspend fun photosQuery(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        withSession {
+            requestAccess("photos")
+            val base = service("ckdatabasews") + "/database/1/com.apple.photos.cloud/production/private/records/query"
+            val url = AppleHttp.query(base, params() + mapOf("remapEnums" to "true", "getCurrentSyncToken" to "true"))
+            val response = http.request(url, "POST", body.toString(), mapOf("Content-Type" to "text/plain"))
+            if (response.status in listOf(403, 423, 424)) photosGrantedAt = 0
+            response.check()
+            response.json()
+        }
+    }
+
+    val photos = PhotosClient(::photosQuery)
+
+    suspend fun photoThumbnail(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        http.image(url, maxBytes = 2L * 1024 * 1024)
+    }
+
+    suspend fun listFolder(
+        id: String,
+        shareId: String? = null,
+        onPartial: suspend (DriveFolder) -> Unit = {},
+    ): DriveFolder = withContext(Dispatchers.IO) {
         withSession {
             val request = JSONObject().put("drivewsid", id).put("partialData", false)
             if (shareId != null) request.put("shareID", JSONObject(shareId))
@@ -608,7 +668,8 @@ internal class ICloudClient(private val context: Context?, private val http: App
             // limit and merge. This cannot reach past the server's own cap, but it does recover folders
             // that the primary call truncated below its reported numberOfItems.
             if (!folder.complete) {
-                val extra = runCatching { enumerateExtra(folder) }.getOrNull().orEmpty()
+                onPartial(folder)
+                val extra = enumerateExtra(folder)
                 if (extra.isNotEmpty()) {
                     folder = DriveParser.merge(folder, extra)
                     // Metadata only: helps device testing without recording folder ids or names.
@@ -670,15 +731,18 @@ internal class ICloudClient(private val context: Context?, private val http: App
     private suspend fun renewSession(): Boolean = recovery.withLock {
         if (http.authState["X-Apple-Session-Token"].isNullOrBlank()) return@withLock false
         val renewed = runCatching { accountLogin() }.isSuccess
-        if (renewed) { driveGrantedAt = 0; save(force = true) }
+        if (renewed) { driveGrantedAt = 0; photosGrantedAt = 0; save(force = true) }
         renewed
     }
 
-    private fun enumerateExtra(folder: DriveFolder): List<DriveItem> {
+    private suspend fun enumerateExtra(folder: DriveFolder): List<DriveItem> {
         val candidates = listOfNotNull(folder.documentId, folder.id).distinct()
         for (candidate in candidates) {
-            val files = runCatching { enumerate("files", candidate) }.getOrNull()
-            val folders = runCatching { enumerate("folders", candidate) }.getOrNull()
+            val (files, folders) = coroutineScope {
+                val filesRequest = async(enumerationDispatcher) { enumerate("files", candidate) }
+                val foldersRequest = async(enumerationDispatcher) { enumerate("folders", candidate) }
+                filesRequest.await() to foldersRequest.await()
+            }
             if (files == null && folders == null) continue
             val all = folders.orEmpty() + files.orEmpty()
             if (all.isNotEmpty()) return all
@@ -687,9 +751,20 @@ internal class ICloudClient(private val context: Context?, private val http: App
         return emptyList()
     }
 
-    private fun enumerate(kind: String, folderId: String): List<DriveItem>? {
+    private suspend fun enumerate(kind: String, folderId: String): List<DriveItem>? {
+        return try {
+            enumerateWithFallback(kind, folderId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // One failed endpoint must not discard items recovered by the other.
+        }
+    }
+
+    private suspend fun enumerateWithFallback(kind: String, folderId: String): List<DriveItem>? {
         val base = "${service("docws")}/v1/enumerate/$kind/${AppleHttp.encode(folderId)}"
         for (limit in ENUMERATE_LIMITS) {
+            currentCoroutineContext().ensureActive()
             val url = AppleHttp.query(base, params() + mapOf("limit" to limit.toString(), "unified_format" to "true"))
             val response = try {
                 http.request(url)
@@ -779,6 +854,133 @@ internal class ICloudClient(private val context: Context?, private val http: App
         val bytes = http.image(url)
         avatarLog("source=family result=${bytes != null}")
         return bytes
+    }
+
+    suspend fun familyInfo(): FamilyInfo? = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureServices()
+            val url = AppleHttp.query("${setupRoot()}/setup/web/family/getFamilyDetails", params())
+            val response = withSession { http.request(url, "GET").also { it.check() } }
+            val json = response.json()
+            val isMember = json.optBoolean("isMemberOfFamily", false)
+            val rawMembers = json.optJSONArray("familyMembers")
+            val invitations = json.optJSONArray("familyInvitations")?.length() ?: 0
+            val members = if (rawMembers == null) emptyList() else (0 until rawMembers.length()).mapNotNull { idx ->
+                val obj = rawMembers.optJSONObject(idx) ?: return@mapNotNull null
+                val memberId = obj.optString("dsid").takeIf { it.isNotBlank() && it != "null" }
+                    ?: obj.optString("memberId").takeIf { it.isNotBlank() && it != "null" }
+                    ?: return@mapNotNull null
+                val fullName = obj.optString("fullName").takeIf { it.isNotBlank() && it != "null" }
+                    ?: listOfNotNull(
+                        obj.optString("firstName").takeIf { it.isNotBlank() && it != "null" },
+                        obj.optString("lastName").takeIf { it.isNotBlank() && it != "null" },
+                    ).joinToString(" ").takeIf(String::isNotBlank)
+                    ?: obj.optString("appleId").takeIf { it.isNotBlank() && it != "null" }
+                    ?: ""
+                val appleId = obj.optString("appleId").takeIf { it.isNotBlank() && it != "null" }
+                val role = obj.optString("role").takeIf { it.isNotBlank() && it != "null" }
+                val organizer = obj.optBoolean("isOrganizer", false) ||
+                    role.equals("organizer", ignoreCase = true) ||
+                    obj.optString("dsid") == json.optJSONObject("family")?.optString("organizer")
+                val ageGroup = obj.optString("ageGroup").takeIf { it.isNotBlank() && it != "null" }
+                val photoUrl = AppleHttp.query("${setupRoot()}/setup/web/family/getMemberPhoto", params() + ("memberId" to memberId))
+                val photo = runCatching { http.image(photoUrl) }.getOrNull()
+                FamilyMemberProfile(
+                    dsid = memberId,
+                    name = fullName,
+                    appleId = appleId,
+                    isOrganizer = organizer,
+                    ageGroup = ageGroup,
+                    photoBytes = photo,
+                )
+            }
+            FamilyInfo(
+                isMember = isMember || members.isNotEmpty(),
+                members = members,
+                pendingInvitations = invitations,
+            )
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+    }
+
+    suspend fun icloudPlan(): IcloudPlanInfo? = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureServices()
+            val id = dsid?.takeIf(String::isNotBlank) ?: return@runCatching null
+            val gateway = gatewayUrl()
+
+            val featuresUrl = AppleHttp.query("$gateway/acsegateway/v3/accounts/$id/subscriptions/features", params())
+            val featuresResp = withSession { http.request(featuresUrl, "GET") }
+            val features = if (featuresResp.status in 200..299) {
+                val array = runCatching { JSONArray(featuresResp.text) }.getOrNull()
+                if (array == null) emptyList() else (0 until array.length()).mapNotNull { idx ->
+                    val obj = array.optJSONObject(idx) ?: return@mapNotNull null
+                    val key = obj.optString("featureKey").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    val canUse = obj.optBoolean("canUse", false)
+                    val limit = if (obj.has("limit") && !obj.isNull("limit")) runCatching { obj.getLong("limit") }.getOrNull() else null
+                    val units = obj.optString("limitUnits").takeIf { it.isNotBlank() && it != "null" }
+                    SubscriptionFeature(key = key, canUse = canUse, limit = limit, limitUnits = units)
+                }
+            } else emptyList()
+
+            val summaryUrl = AppleHttp.query("$gateway/acsegateway/v3/accounts/$id/subscriptions/features/cloud.storage/plan-summary", params())
+            val summaryResp = withSession { http.request(summaryUrl, "GET") }
+            val source = if (summaryResp.status in 200..299) {
+                val obj = runCatching { summaryResp.json() }.getOrNull()
+                when {
+                    obj?.optJSONObject("includedWithAppleOnePlan")?.optBoolean("includedInPlan") == true -> StoragePlanSource.APPLE_ONE
+                    obj?.optJSONObject("includedWithSharedPlan")?.optBoolean("includedInPlan") == true -> StoragePlanSource.FAMILY_SHARED
+                    obj?.optJSONObject("includedWithAccountPurchasedPlan")?.optBoolean("includedInPlan") == true -> StoragePlanSource.PURCHASED
+                    obj?.optJSONObject("includedWithCompedPlan")?.optBoolean("includedInPlan") == true -> StoragePlanSource.COMPED
+                    obj?.optJSONObject("includedWithManagedPlan")?.optBoolean("includedInPlan") == true -> StoragePlanSource.MANAGED
+                    else -> StoragePlanSource.UNKNOWN
+                }
+            } else StoragePlanSource.UNKNOWN
+
+            val pricing = try {
+                val url = AppleHttp.query("$gateway/acsegateway/v1/accounts/$id/plans/icloud/pricing", params())
+                val response = withSession { http.request(url) }
+                if (response.status in 200..299) response.json() else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) { null }
+            val price = pricing?.takeIf { it.optBoolean("paidPlan") }?.optString("priceForDisplay")?.takeIf(String::isNotBlank)
+            if (features.isEmpty() && source == StoragePlanSource.UNKNOWN && price == null) null
+            else IcloudPlanInfo(source, features, price, pricing?.optString("renewalPeriod"))
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+    }
+
+    private fun gatewayUrl() = services.optJSONObject("gatewayws")?.optString("url")?.trimEnd('/')
+        ?.takeIf(String::isNotBlank)?.removeSuffix("/acsegateway") ?: "https://gatewayws.icloud.com"
+
+    suspend fun accountDevices() = withContext(Dispatchers.IO) {
+        withSession {
+            val url = AppleHttp.query("${setupRoot()}/setup/web/device/getDevices", params())
+            val response = http.request(url)
+            response.check()
+            AccountServices.devices(response.json())
+        }
+    }
+
+    private fun archiveRequest(operation: String, kind: ArchiveService, archiveId: String? = null): JSONObject {
+        val body = JSONObject().put("service", kind.wire)
+        if (archiveId != null) body.put("archiveId", archiveId)
+        val url = AppleHttp.query("${service("archivews")}/$operation", params())
+        val response = http.request(url, "POST", body.toString(), mapOf("Content-Type" to "application/json"))
+        response.check()
+        return response.json()
+    }
+
+    suspend fun accountArchives(kind: ArchiveService) = withContext(Dispatchers.IO) {
+        withSession {
+            val busy = AccountServices.busy(archiveRequest("retrieveServiceStatus", kind))
+            ArchiveListing(busy, AccountServices.archives(archiveRequest("listArchives", kind)))
+        }
+    }
+
+    suspend fun restoreAccountArchive(kind: ArchiveService, id: String): Boolean = withContext(Dispatchers.IO) {
+        val busy = withSession { AccountServices.busy(archiveRequest("retrieveServiceStatus", kind)) }
+        if (busy) throw AppleApiException(409, "Restore in progress", ApiFailure.HTTP, listOf(409))
+        AccountServices.busy(archiveRequest("restoreArchive", kind, id))
     }
 
     /** Metadata only: no photo URL, account id or image bytes reach the diagnostics buffer. */
@@ -1161,6 +1363,7 @@ internal class ICloudClient(private val context: Context?, private val http: App
         /** The web client's default is 200 per kind. Ask for more when recovering a partial
          *  listing, and fall back to the known-good size if the server rejects it. */
         private val ENUMERATE_LIMITS = longArrayOf(2000L, 200L)
+        private val enumerationDispatcher = Dispatchers.IO.limitedParallelism(4)
         private val PHOTO_URL = Regex("(?:https?:)?//[^\\s\"']+")
         private val PHOTO_KEYS = listOf("value", "url", "href", "data", "base64", "photo")
         private const val MAX_AVATAR_BYTES = 8L * 1024 * 1024

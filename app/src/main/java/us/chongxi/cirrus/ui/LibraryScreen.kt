@@ -8,6 +8,11 @@ package us.chongxi.cirrus.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,19 +25,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -56,12 +69,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import us.chongxi.cirrus.R
 import us.chongxi.cirrus.api.DriveItem
 
@@ -80,14 +98,22 @@ internal fun LibraryScreen(
 ) {
     val library = state.library ?: return
     val snackbar = remember { SnackbarHostState() }
-    var confirmDelete by remember { mutableStateOf<DriveItem?>(null) }
+    var confirmDelete by remember { mutableStateOf<List<DriveItem>?>(null) }
     var confirmEmpty by remember { mutableStateOf(false) }
+    var selected by remember(library.kind) { mutableStateOf(emptySet<String>()) }
+    val selection = library.items.filter { it.id in selected }
+    val isTrash = library.kind == LibraryKind.TRASH
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val saveSharedFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val item = model.downloadSelection
         model.downloadSelection = null
         if (uri != null && item != null) model.download(item, uri)
     }
 
+    LaunchedEffect(library.items) {
+        val existing = library.items.map { it.id }.toSet()
+        selected = selected intersect existing
+    }
     LaunchedEffect(state.notice) {
         state.notice?.let { snackbar.showSnackbar(it); model.consumeNotice() }
     }
@@ -98,8 +124,12 @@ internal fun LibraryScreen(
         PreviewDownloadDialog(pendingPreview) { model.cancelTransfer(pendingPreview.id) }
     }
     FilePreview(state, model, snackbar)
-    // Always consume back while the list is open, so a running action cannot close the activity.
-    BackHandler(enabled = navigationActive) { if (!state.busy) model.closeLibrary() }
+    BackHandler(enabled = navigationActive) {
+        when {
+            selected.isNotEmpty() -> selected = emptySet()
+            !state.busy -> model.closeLibrary()
+        }
+    }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -109,23 +139,36 @@ internal fun LibraryScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text(stringResource(if (library.kind.isShared) R.string.library_shared_title else library.kind.titleRes)) },
+                title = {
+                    Text(
+                        if (selection.isEmpty()) stringResource(if (library.kind.isShared) R.string.library_shared_title else library.kind.titleRes)
+                        else pluralStringResource(R.plurals.plural_files_selected, selection.size, selection.size),
+                    )
+                },
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
-                    IconButton(onClick = model::closeLibrary, enabled = !state.busy) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
+                    if (selection.isNotEmpty()) {
+                        IconButton(onClick = { selected = emptySet() }) {
+                            Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
+                        }
+                    } else {
+                        IconButton(onClick = model::closeLibrary, enabled = !state.busy) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
+                        }
                     }
                 },
                 actions = {
-                    if (library.kind == LibraryKind.TRASH) {
-                        if (library.items.isNotEmpty()) {
-                            TextButton(enabled = !state.busy, onClick = { confirmEmpty = true }) {
-                                Text(stringResource(R.string.action_empty_trash))
+                    if (selection.isEmpty()) {
+                        if (isTrash) {
+                            if (library.items.isNotEmpty()) {
+                                TextButton(enabled = !state.busy, onClick = { confirmEmpty = true }) {
+                                    Text(stringResource(R.string.action_empty_trash))
+                                }
                             }
-                        }
-                    } else {
-                        IconButton(enabled = !library.loading, onClick = model::refreshLibrary) {
-                            Icon(Icons.Rounded.Refresh, stringResource(R.string.cd_refresh_library))
+                        } else {
+                            IconButton(enabled = !library.loading, onClick = model::refreshLibrary) {
+                                Icon(Icons.Rounded.Refresh, stringResource(R.string.cd_refresh_library))
+                            }
                         }
                     }
                 },
@@ -180,7 +223,7 @@ internal fun LibraryScreen(
                     library.loading && library.items.isEmpty() -> LoadingIndicator(Modifier.align(Alignment.Center))
                     library.items.isEmpty() -> EmptyLibrary(library.kind)
                     else -> LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = if (selection.isNotEmpty()) 96.dp else 16.dp),
                         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -189,8 +232,13 @@ internal fun LibraryScreen(
                                 item = item,
                                 index = index,
                                 count = library.items.size,
-                                trash = library.kind == LibraryKind.TRASH,
+                                trash = isTrash,
+                                selected = item.id in selected,
+                                selectionMode = selection.isNotEmpty(),
                                 busy = state.busy,
+                                onToggle = {
+                                    selected = if (item.id in selected) selected - item.id else selected + item.id
+                                },
                                 onOpen = {
                                     if (!state.busy) {
                                         if (item.folder) onBrowseFolder()
@@ -206,7 +254,7 @@ internal fun LibraryScreen(
                                     null
                                 },
                                 onRestore = { model.restoreFromTrash(listOf(item)) },
-                                onDelete = { confirmDelete = item },
+                                onDelete = { confirmDelete = listOf(item) },
                             )
                         }
                         if (library.nextPage != null) {
@@ -224,20 +272,81 @@ internal fun LibraryScreen(
                         }
                     }
                 }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = selection.isNotEmpty() && isTrash,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).zIndex(1f),
+                    enter = fadeIn(effectsSpec) + slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()) { it / 2 },
+                    exit = fadeOut(effectsSpec) + slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()) { it / 2 },
+                ) {
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                        leadingContent = {
+                            IconButton(onClick = { selected = emptySet() }) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
+                            }
+                        },
+                        content = {
+                            Text(
+                                pluralStringResource(R.plurals.plural_files_count, selection.size, selection.size),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            IconButton(
+                                enabled = !state.busy,
+                                onClick = {
+                                    model.restoreFromTrash(selection)
+                                    selected = emptySet()
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Refresh, stringResource(R.string.action_restore))
+                            }
+                            IconButton(
+                                enabled = !state.busy,
+                                onClick = { confirmDelete = selection },
+                            ) {
+                                Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete_forever))
+                            }
+                            val allSelected = library.items.isNotEmpty() && library.items.all { it.id in selected }
+                            IconToggleButton(
+                                checked = allSelected,
+                                enabled = !state.busy && library.items.isNotEmpty(),
+                                onCheckedChange = {
+                                    selected = if (allSelected) emptySet() else library.items.map { it.id }.toSet()
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all),
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
     }
 
-    confirmDelete?.let { item ->
+    confirmDelete?.let { items ->
+        val label = if (items.size == 1) {
+            items.first().name
+        } else {
+            pluralStringResource(R.plurals.plural_files_count, items.size, items.size)
+        }
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             icon = { Icon(Icons.Rounded.Warning, null) },
             title = { Text(stringResource(R.string.dialog_delete_forever_title)) },
-            text = { Text(stringResource(R.string.dialog_delete_forever_message, item.name)) },
+            text = { Text(stringResource(R.string.dialog_delete_forever_message, label)) },
             confirmButton = {
                 TextButton(
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    onClick = { confirmDelete = null; model.deleteForever(listOf(item)) },
+                    onClick = {
+                        confirmDelete = null
+                        model.deleteForever(items)
+                        selected = emptySet()
+                    },
                 ) { Text(stringResource(R.string.action_delete_forever)) }
             },
             dismissButton = {
@@ -268,18 +377,24 @@ private fun LibraryRow(
     index: Int,
     count: Int,
     trash: Boolean,
+    selected: Boolean,
+    selectionMode: Boolean,
     busy: Boolean,
+    onToggle: () -> Unit,
     onOpen: () -> Unit,
     onDownload: (() -> Unit)?,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val kind = item.kind()
     val openable = !trash && (item.folder || item.previewMime() != null)
     var menu by remember { mutableStateOf(false) }
     val shapes = ListItemDefaults.segmentedShapes(index, count)
-    val colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+    val colors = ListItemDefaults.colors(
+        containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
     val content: @Composable () -> Unit = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     val supporting: @Composable () -> Unit = { Text(item.metaLine(context), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     val leading: @Composable () -> Unit = {
@@ -295,42 +410,61 @@ private fun LibraryRow(
         }
     }
     val trailing: @Composable () -> Unit = {
-        Box {
-            IconButton(onClick = { menu = true }, enabled = !busy) {
-                Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_item_actions, item.name))
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (trash) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_restore)) },
-                        onClick = { menu = false; onRestore() },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.action_delete_forever),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        onClick = { menu = false; onDelete() },
-                    )
-                } else {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_open)) },
-                        enabled = openable,
-                        onClick = { menu = false; onOpen() },
-                    )
-                    if (onDownload != null) {
+        if (selectionMode) {
+            Checkbox(checked = selected, onCheckedChange = null)
+        } else {
+            Box {
+                IconButton(onClick = { menu = true }, enabled = !busy) {
+                    Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_item_actions, item.name))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (trash) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_download)) },
-                            onClick = { menu = false; onDownload() },
+                            text = { Text(stringResource(R.string.action_restore)) },
+                            onClick = { menu = false; onRestore() },
                         )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.action_delete_forever),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = { menu = false; onDelete() },
+                        )
+                    } else {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_open)) },
+                            enabled = openable,
+                            onClick = { menu = false; onOpen() },
+                        )
+                        if (onDownload != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_download)) },
+                                onClick = { menu = false; onDownload() },
+                            )
+                        }
                     }
                 }
             }
         }
     }
-    if (openable) {
+    if (trash) {
+        SegmentedListItem(
+            checked = selected,
+            onCheckedChange = { onToggle() },
+            onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggle()
+            },
+            shapes = shapes,
+            colors = colors,
+            content = content,
+            supportingContent = supporting,
+            leadingContent = leading,
+            trailingContent = trailing,
+        )
+    } else if (openable) {
         SegmentedListItem(
             onClick = onOpen,
             shapes = shapes,
