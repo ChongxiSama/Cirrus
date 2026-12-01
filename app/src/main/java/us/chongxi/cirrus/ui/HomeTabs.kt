@@ -40,14 +40,13 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarHost
@@ -77,7 +76,6 @@ internal enum class HomeTab { DRIVE, ACCOUNT }
 
 private enum class DrivePage { MENU, BROWSER, LIBRARY }
 
-/** The signed-in shell: Drive is the home tab, Account holds the profile, storage and settings. */
 @Composable
 internal fun CirrusHome(
     state: CirrusState,
@@ -101,7 +99,6 @@ internal fun CirrusHome(
     }
 
     val tab = HomeTab.entries.firstOrNull { it.name == tabName } ?: HomeTab.DRIVE
-    // Back from a secondary tab returns to Drive before leaving the app.
     BackHandler(enabled = tab == HomeTab.ACCOUNT) { tabName = HomeTab.DRIVE.name }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -280,10 +277,9 @@ private fun DriveHomeMenu(
                 }
                 item { BrowseFilesCard(onBrowse) }
                 item {
-                    DropdownMenuGroup(
-                        shapes = MenuDefaults.groupShape(0, 1),
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        shadowElevation = 0.dp,
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                     ) {
                         DriveHomeEntry(R.string.menu_recent, CirrusIcons.Recent, 0, 4, enabled = !state.busy) {
                             model.openLibrary(LibraryKind.RECENT)
@@ -313,8 +309,6 @@ private fun DriveHomeMenu(
     }
 }
 
-/** The primary entry on the home menu: a full-width card rather than a menu row, so browsing is
- *  the obvious first action. */
 @Composable
 private fun BrowseFilesCard(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -360,14 +354,14 @@ private fun DriveHomeEntry(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    DropdownMenuItem(
+    SegmentedListItem(
         onClick = onClick,
-        text = { Text(stringResource(label), style = MaterialTheme.typography.titleMedium) },
-        shape = MenuDefaults.itemShape(index, count).shape,
-        modifier = Modifier.fillMaxWidth(),
-        leadingIcon = { Icon(icon, null) },
-        trailingContent = { Icon(CirrusIcons.ChevronRight, null) },
         enabled = enabled,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        leadingContent = { Icon(icon, null) },
+        content = { Text(stringResource(label), style = MaterialTheme.typography.titleMedium) },
+        trailingContent = { Icon(CirrusIcons.ChevronRight, null) },
     )
 }
 

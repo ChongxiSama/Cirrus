@@ -128,13 +128,14 @@ internal fun AccountScreen(
     // HomeTabs owns the tab-level back handler; this one only intercepts while a sub-page is open.
     BackHandler(enabled = page != AccountPage.MAIN) { pageName = AccountPage.MAIN.name }
 
+    val motion = MaterialTheme.motionScheme
     AnimatedContent(
         targetState = page,
         transitionSpec = {
             val forward = targetState.ordinal > initialState.ordinal
             val sign = if (forward) 1 else -1
-            (slideInHorizontally(tween(280)) { sign * it / 6 } + fadeIn(tween(220))) togetherWith
-                (slideOutHorizontally(tween(220)) { -sign * it / 12 } + fadeOut(tween(120)))
+            (slideInHorizontally(motion.defaultSpatialSpec()) { sign * it / 6 } + fadeIn(motion.defaultEffectsSpec())) togetherWith
+                (slideOutHorizontally(motion.defaultSpatialSpec()) { -sign * it / 12 } + fadeOut(motion.fastEffectsSpec()))
         },
         modifier = Modifier.fillMaxSize(),
         label = "accountPage",
@@ -449,7 +450,6 @@ private fun SettingIcon(icon: ImageVector) {
     }
 }
 
-/** One-choice sheet shared by the appearance and language settings. */
 @Composable
 private fun ChoiceSheet(
     title: String,
@@ -569,7 +569,7 @@ private fun AccountStorageCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.padding(20.dp).animateContentSize(tween(220)),
+            Modifier.padding(20.dp).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -639,9 +639,10 @@ private fun AccountStorageCard(
                         Icon(Icons.Rounded.Refresh, stringResource(R.string.cd_refresh_storage))
                     }
                 }
+                val effects = MaterialTheme.motionScheme
                 AnimatedContent(
                     targetState = phase,
-                    transitionSpec = { fadeIn(tween(210)) togetherWith fadeOut(tween(90)) },
+                    transitionSpec = { fadeIn(effects.defaultEffectsSpec()) togetherWith fadeOut(effects.fastEffectsSpec()) },
                     label = "storagePhase",
                 ) { current ->
                     when (current) {
@@ -807,7 +808,7 @@ private fun StorageDetails(usage: StorageUsage, updatedAt: Long) {
             }
         }
         Column(
-            Modifier.fillMaxWidth().animateContentSize(tween(220)),
+            Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             rows.forEachIndexed { index, item ->

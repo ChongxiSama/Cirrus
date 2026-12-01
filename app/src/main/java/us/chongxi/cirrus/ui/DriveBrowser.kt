@@ -14,6 +14,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -60,6 +61,7 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -78,7 +80,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -98,10 +102,12 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -364,8 +370,6 @@ internal fun DriveBrowser(
                 label = "topBar",
             ) { searching ->
             if (searching) {
-                // One bar while searching: the field replaces the large app bar instead of being
-                // stacked under it, so the list keeps its height.
                 TopAppBar(
                     navigationIcon = {
                         IconButton(onClick = { leaveSearch() }) {
@@ -373,21 +377,33 @@ internal fun DriveBrowser(
                         }
                     },
                     title = {
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it; submittedQuery = "" },
-                            placeholder = { Text(stringResource(if (searchCloud) R.string.search_cloud_folders else R.string.search_placeholder)) },
-                            keyboardOptions = KeyboardOptions(imeAction = if (searchCloud) ImeAction.Search else ImeAction.Done),
-                            keyboardActions = KeyboardActions(onSearch = { submitCloudSearch() }),
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                            ),
-                            modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
+                        ) {
+                            TextField(
+                                value = query,
+                                onValueChange = { query = it; submittedQuery = "" },
+                                placeholder = {
+                                    Text(
+                                        stringResource(if (searchCloud) R.string.search_cloud_folders else R.string.search_placeholder),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                keyboardOptions = KeyboardOptions(imeAction = if (searchCloud) ImeAction.Search else ImeAction.Done),
+                                keyboardActions = KeyboardActions(onSearch = { submitCloudSearch() }),
+                                singleLine = true,
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                ),
+                                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
+                            )
+                        }
                     },
                     actions = {
                         if (searchCloud && query.isNotBlank()) {
@@ -448,41 +464,61 @@ internal fun DriveBrowser(
                             }
                             Box {
                                 IconButton(onClick = { appMenu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_more)) }
-                                DropdownMenu(expanded = appMenu, onDismissRequest = { appMenu = false }) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_refresh)) }, enabled = !state.busy,
-                                        onClick = { appMenu = false; model.refresh() })
-                                    HorizontalDivider()
-                                    if (state.path.size > 1) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.menu_trash)) },
-                                            onClick = { appMenu = false; model.openLibrary(LibraryKind.TRASH) })
-                                        HorizontalDivider()
-                                    }
-                                    listOf(false, true).forEach { grid ->
+                                DropdownMenuPopup(expanded = appMenu, onDismissRequest = { appMenu = false }) {
+                                    val actionCount = if (state.path.size > 1) 2 else 1
+                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 3)) {
                                         DropdownMenuItem(
-                                            text = { Text(stringResource(if (grid) R.string.view_grid else R.string.view_list)) },
-                                            leadingIcon = {
-                                                RadioButton(selected = grid == showGrid, onClick = null)
-                                            },
-                                            onClick = {
-                                                gridPreference = grid
-                                                BrowserPreference.saveGridView(context, grid)
-                                                appMenu = false
-                                            },
+                                            text = { Text(stringResource(R.string.menu_refresh)) },
+                                            shape = MenuDefaults.itemShape(0, actionCount).shape,
+                                            enabled = !state.busy,
+                                            onClick = { appMenu = false; model.refresh() },
+                                        )
+                                        if (state.path.size > 1) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.menu_trash)) },
+                                                shape = MenuDefaults.itemShape(1, actionCount).shape,
+                                                onClick = { appMenu = false; model.openLibrary(LibraryKind.TRASH) },
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 3)) {
+                                        listOf(false, true).forEachIndexed { index, grid ->
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(if (grid) R.string.view_grid else R.string.view_list)) },
+                                                shape = MenuDefaults.itemShape(index, 2).shape,
+                                                leadingIcon = { RadioButton(selected = grid == showGrid, onClick = null) },
+                                                onClick = {
+                                                    gridPreference = grid
+                                                    BrowserPreference.saveGridView(context, grid)
+                                                    appMenu = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+                                    val sortCount = SortField.entries.size + 2
+                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, 3)) {
+                                        SortField.entries.forEachIndexed { index, field ->
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(field.labelRes)) },
+                                                shape = MenuDefaults.itemShape(index, sortCount).shape,
+                                                leadingIcon = { RadioButton(selected = sort == field, onClick = null) },
+                                                onClick = { sort = field; descending = field != SortField.NAME; appMenu = false },
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(if (descending) R.string.menu_sort_ascending else R.string.menu_sort_descending)) },
+                                            shape = MenuDefaults.itemShape(SortField.entries.size, sortCount).shape,
+                                            onClick = { descending = !descending; appMenu = false },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.menu_folders_first)) },
+                                            shape = MenuDefaults.itemShape(SortField.entries.size + 1, sortCount).shape,
+                                            leadingIcon = { Checkbox(checked = foldersFirst, onCheckedChange = null) },
+                                            onClick = { foldersFirst = !foldersFirst; appMenu = false },
                                         )
                                     }
-                                    HorizontalDivider()
-                                    SortField.entries.forEach { field ->
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(field.labelRes)) },
-                                            leadingIcon = { RadioButton(selected = sort == field, onClick = null) },
-                                            onClick = { sort = field; descending = field != SortField.NAME; appMenu = false },
-                                        )
-                                    }
-                                    DropdownMenuItem(text = { Text(stringResource(if (descending) R.string.menu_sort_ascending else R.string.menu_sort_descending)) },
-                                        onClick = { descending = !descending; appMenu = false })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_folders_first)) },
-                                        leadingIcon = { Checkbox(checked = foldersFirst, onCheckedChange = null) },
-                                        onClick = { foldersFirst = !foldersFirst; appMenu = false })
                                 }
                             }
                         }
@@ -673,7 +709,11 @@ internal fun DriveBrowser(
                 if (searchActive && searchCloud) {
                     val progress = searchProgress
                     val matches = progress?.matches.orEmpty()
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    ) {
                         item {
                             Text(
                                 when {
@@ -684,19 +724,32 @@ internal fun DriveBrowser(
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(bottom = 4.dp),
                             )
                         }
                         if (submittedQuery.isNotBlank() && progress?.finished != true) {
-                            item { LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
+                            item { LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 4.dp)) }
                         }
                         when {
                             progress?.finished == true && matches.isEmpty() -> item {
-                                Text(stringResource(R.string.empty_search_title), Modifier.padding(16.dp))
+                                Text(stringResource(R.string.empty_search_title), Modifier.padding(vertical = 8.dp))
                             }
-                            else -> items(matches) { result ->
-                                ListItem(
-                                    headlineContent = { Text(result.item.name) },
+                            else -> itemsIndexed(matches) { index, result ->
+                                SegmentedListItem(
+                                    onClick = {
+                                        val item = result.item
+                                        when {
+                                            item.folder -> {
+                                                leaveSearch()
+                                                model.openDriveSearchResult(result)
+                                            }
+                                            item.previewMime() != null -> model.preview(item)
+                                            else -> searchDetails = result
+                                        }
+                                    },
+                                    shapes = ListItemDefaults.segmentedShapes(index, matches.size),
+                                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    content = { Text(result.item.name) },
                                     supportingContent = { Text(result.parent.joinToString(" / ") { it.name }) },
                                     trailingContent = if (result.item.folder) null else {
                                         {
@@ -708,17 +761,6 @@ internal fun DriveBrowser(
                                             }
                                         }
                                     },
-                                    modifier = Modifier.combinedClickable(onClick = {
-                                        val item = result.item
-                                        when {
-                                            item.folder -> {
-                                                leaveSearch()
-                                                model.openDriveSearchResult(result)
-                                            }
-                                            item.previewMime() != null -> model.preview(item)
-                                            else -> searchDetails = result
-                                        }
-                                    }),
                                 )
                             }
                         }
@@ -1289,7 +1331,7 @@ private fun FileTile(
     val haptics = LocalHapticFeedback.current
     val container by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        tween(180),
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "tileSelection",
     )
     Column(
@@ -1374,8 +1416,13 @@ private fun FileRow(
     val haptics = LocalHapticFeedback.current
     val containerColor by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        tween(180),
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "rowSelection",
+    )
+    val corner by animateDpAsState(
+        if (selected) 20.dp else 12.dp,
+        MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "rowCorner",
     )
     ListItem(
         headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -1400,7 +1447,7 @@ private fun FileRow(
         ),
         modifier = Modifier
             .padding(horizontal = 4.dp, vertical = 1.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(corner))
             .combinedClickable(
                 onLongClickLabel = stringResource(R.string.cd_long_press_select),
                 onLongClick = {
