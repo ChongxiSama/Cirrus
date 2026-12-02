@@ -61,6 +61,7 @@ internal fun FamilyMembersSheet(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val organizerLabel = stringResource(R.string.family_organizer)
     val familyColor = storage?.familyColor?.let(::parseDisplayColor) ?: Color(0xFFFF6482)
     val totalText = storage?.let { planSize(it.total) }
     val storageMembers = storage?.familyMembers.orEmpty()
@@ -74,27 +75,27 @@ internal fun FamilyMembersSheet(
         val photoBytes: ByteArray?,
     )
 
-    val merged = remember(storageMembers, family) {
+    val merged = remember(storageMembers, family, organizerLabel) {
         if (storageMembers.isNotEmpty()) {
             val matchedProfiles = mutableSetOf<String>()
             val list = storageMembers.sortedByDescending { it.bytes }.map { sm ->
                 val profile = sm.dsid?.let { profileByDsid[it] } ?: profileByName[sm.name.lowercase()]
                 if (profile != null) matchedProfiles += profile.dsid
                 val subtitle = when {
-                    profile?.isOrganizer == true -> context.getString(R.string.family_organizer)
+                    profile?.isOrganizer == true -> organizerLabel
                     profile?.appleId != null && !profile.appleId.equals(sm.name, ignoreCase = true) -> profile.appleId
                     else -> null
                 }
                 MergedMember(sm.name, subtitle, sm.bytes, profile?.photoBytes)
             }
             val extra = family?.members.orEmpty().filter { it.dsid !in matchedProfiles }.map { p ->
-                val subtitle = if (p.isOrganizer) context.getString(R.string.family_organizer) else p.appleId
+                val subtitle = if (p.isOrganizer) organizerLabel else p.appleId
                 MergedMember(p.name, subtitle, null, p.photoBytes)
             }
             list + extra
         } else {
             family?.members.orEmpty().map { p ->
-                val subtitle = if (p.isOrganizer) context.getString(R.string.family_organizer) else p.appleId
+                val subtitle = if (p.isOrganizer) organizerLabel else p.appleId
                 MergedMember(p.name, subtitle, null, p.photoBytes)
             }
         }
