@@ -513,6 +513,15 @@
     <string name="photos_unnamed_album">未命名相簿</string>
     <string name="photos_empty">暂无项目</string>
     <string name="photos_thumbnail">第 %1$d 张照片</string>
+    <string name="photos_date_today">今天</string>
+    <string name="photos_date_yesterday">昨天</string>
+    <string name="photos_date_unknown">未知日期</string>
+    <string name="photos_saved">已保存照片</string>
+    <string name="photos_save_failed">保存失败</string>
+    <string name="photos_share_failed">无法分享照片</string>
+    <string name="photos_density_compact">紧凑网格</string>
+    <string name="photos_density_standard">标准网格</string>
+    <string name="action_share">分享</string>
     <string name="account_devices">设备与最近备份</string>
     <string name="account_devices_summary">已关联的 Apple 设备与备份时间</string>
     <string name="account_recovery">数据恢复</string>

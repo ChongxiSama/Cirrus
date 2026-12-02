@@ -8,11 +8,13 @@ package us.chongxi.cirrus.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -138,41 +141,64 @@ internal fun LibraryScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text(
-                        if (selection.isEmpty()) stringResource(if (library.kind.isShared) R.string.library_shared_title else library.kind.titleRes)
-                        else pluralStringResource(R.plurals.plural_files_selected, selection.size, selection.size),
+            AnimatedContent(
+                targetState = selection.isNotEmpty(),
+                transitionSpec = { fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec) },
+                label = "libraryTopBar",
+            ) { selecting ->
+                if (selecting) {
+                    val allSelected = library.items.isNotEmpty() && library.items.all { it.id in selected }
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = { selected = emptySet() }) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
+                            }
+                        },
+                        title = {
+                            Text(
+                                pluralStringResource(R.plurals.plural_files_selected, selection.size, selection.size),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
+                            TextButton(
+                                enabled = !state.busy && library.items.isNotEmpty(),
+                                onClick = {
+                                    selected = if (allSelected) emptySet() else library.items.map { it.id }.toSet()
+                                },
+                            ) {
+                                Text(stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all))
+                            }
+                        },
                     )
-                },
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    if (selection.isNotEmpty()) {
-                        IconButton(onClick = { selected = emptySet() }) {
-                            Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
-                        }
-                    } else {
-                        IconButton(onClick = model::closeLibrary, enabled = !state.busy) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
-                        }
-                    }
-                },
-                actions = {
-                    if (selection.isEmpty()) {
-                        if (isTrash) {
-                            if (library.items.isNotEmpty()) {
-                                TextButton(enabled = !state.busy, onClick = { confirmEmpty = true }) {
-                                    Text(stringResource(R.string.action_empty_trash))
+                } else {
+                    LargeFlexibleTopAppBar(
+                        title = {
+                            Text(stringResource(if (library.kind.isShared) R.string.library_shared_title else library.kind.titleRes))
+                        },
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = {
+                            IconButton(onClick = model::closeLibrary, enabled = !state.busy) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back))
+                            }
+                        },
+                        actions = {
+                            if (isTrash) {
+                                if (library.items.isNotEmpty()) {
+                                    TextButton(enabled = !state.busy, onClick = { confirmEmpty = true }) {
+                                        Text(stringResource(R.string.action_empty_trash))
+                                    }
+                                }
+                            } else {
+                                IconButton(enabled = !library.loading, onClick = model::refreshLibrary) {
+                                    Icon(Icons.Rounded.Refresh, stringResource(R.string.cd_refresh_library))
                                 }
                             }
-                        } else {
-                            IconButton(enabled = !library.loading, onClick = model::refreshLibrary) {
-                                Icon(Icons.Rounded.Refresh, stringResource(R.string.cd_refresh_library))
-                            }
-                        }
-                    }
-                },
-            )
+                        },
+                    )
+                }
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -281,18 +307,7 @@ internal fun LibraryScreen(
                     HorizontalFloatingToolbar(
                         expanded = true,
                         colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-                        leadingContent = {
-                            IconButton(onClick = { selected = emptySet() }) {
-                                Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
-                            }
-                        },
                         content = {
-                            Text(
-                                pluralStringResource(R.plurals.plural_files_count, selection.size, selection.size),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                            )
-                            Spacer(Modifier.width(12.dp))
                             IconButton(
                                 enabled = !state.busy,
                                 onClick = {
@@ -307,19 +322,6 @@ internal fun LibraryScreen(
                                 onClick = { confirmDelete = selection },
                             ) {
                                 Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete_forever))
-                            }
-                            val allSelected = library.items.isNotEmpty() && library.items.all { it.id in selected }
-                            IconToggleButton(
-                                checked = allSelected,
-                                enabled = !state.busy && library.items.isNotEmpty(),
-                                onCheckedChange = {
-                                    selected = if (allSelected) emptySet() else library.items.map { it.id }.toSet()
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all),
-                                )
                             }
                         },
                     )
@@ -396,7 +398,14 @@ private fun LibraryRow(
         containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     )
     val content: @Composable () -> Unit = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    val supporting: @Composable () -> Unit = { Text(item.metaLine(context), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    val supporting: @Composable () -> Unit = {
+        Text(
+            item.metaLine(context),
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
     val leading: @Composable () -> Unit = {
         Surface(
             shape = MaterialTheme.shapes.medium,

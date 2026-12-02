@@ -5,8 +5,11 @@
 
 package us.chongxi.cirrus.ui
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.text.format.DateUtils
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,13 +51,11 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -63,17 +64,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -81,15 +84,18 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -113,6 +119,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -124,6 +131,8 @@ import us.chongxi.cirrus.R
 import us.chongxi.cirrus.api.PhotoAlbum
 import us.chongxi.cirrus.api.PhotoCursor
 import us.chongxi.cirrus.api.PhotoItem
+import java.io.File
+import java.util.Calendar
 import kotlin.math.abs
 
 private enum class PhotosSection(val label: Int) {
@@ -132,19 +141,73 @@ private enum class PhotosSection(val label: Int) {
     FAVORITES(R.string.photos_filter_favorites),
 }
 
+@Stable
+private class PhotoFeedState {
+    val items = mutableStateListOf<PhotoItem>()
+    val seen = mutableSetOf<String>()
+    var next by mutableStateOf<PhotoCursor?>(null)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var initialized by mutableStateOf(false)
+    var loadTrigger by mutableIntStateOf(0)
+
+    fun reset() {
+        items.clear()
+        seen.clear()
+        next = null
+        error = null
+        initialized = false
+        loadTrigger++
+    }
+}
+
+@Stable
+private class AlbumsState {
+    var list by mutableStateOf<List<PhotoAlbum>?>(null)
+    val covers = mutableStateMapOf<String, String?>()
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var initialized by mutableStateOf(false)
+    var loadTrigger by mutableIntStateOf(0)
+
+    fun reset() {
+        error = null
+        initialized = false
+        loadTrigger++
+    }
+}
+
 @Composable
 internal fun PhotosScreen(state: CirrusState, model: CirrusViewModel) {
     var section by rememberSaveable { mutableStateOf(PhotosSection.LIBRARY) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
     var albumName by rememberSaveable { mutableStateOf("") }
     var manual by rememberSaveable { mutableStateOf(false) }
-    var generation by remember { mutableIntStateOf(0) }
+    var compactGrid by rememberSaveable { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     val album = albumId?.let { PhotoAlbum(it, albumName, manual) }
     val thumbnails = remember(model) { ThumbnailCache() }
+    val feeds = remember(model) { mutableStateMapOf<String, PhotoFeedState>() }
+    val albumsState = remember(model) { AlbumsState() }
+    val scrollHolder = rememberSaveableStateHolder()
     val unnamed = stringResource(R.string.photos_unnamed_album)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+
+    val feedKey = when {
+        album != null -> "ALBUM:${album.id}"
+        section == PhotosSection.FAVORITES -> "FAVORITES"
+        else -> "LIBRARY"
+    }
+
+    fun triggerRefresh() {
+        refreshing = true
+        if (section == PhotosSection.ALBUMS && album == null) {
+            albumsState.reset()
+        } else {
+            feeds.getOrPut(feedKey) { PhotoFeedState() }.reset()
+        }
+    }
 
     BackHandler(album != null) { albumId = null }
 
@@ -170,8 +233,21 @@ internal fun PhotosScreen(state: CirrusState, model: CirrusViewModel) {
                     }
                 },
                 actions = {
+                    if (album != null || section != PhotosSection.ALBUMS) {
+                        IconToggleButton(
+                            checked = compactGrid,
+                            onCheckedChange = { compactGrid = it },
+                        ) {
+                            Icon(
+                                CirrusIcons.GridView,
+                                contentDescription = stringResource(
+                                    if (compactGrid) R.string.photos_density_standard else R.string.photos_density_compact,
+                                ),
+                            )
+                        }
+                    }
                     IconButton(
-                        onClick = { generation++ },
+                        onClick = ::triggerRefresh,
                         enabled = !state.busy && !refreshing,
                     ) {
                         Icon(Icons.Rounded.Refresh, stringResource(R.string.menu_refresh))
@@ -183,10 +259,7 @@ internal fun PhotosScreen(state: CirrusState, model: CirrusViewModel) {
         Box(Modifier.fillMaxSize().padding(padding)) {
             PullToRefreshBox(
                 isRefreshing = refreshing,
-                onRefresh = {
-                    refreshing = true
-                    generation++
-                },
+                onRefresh = ::triggerRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Column(
@@ -199,6 +272,7 @@ internal fun PhotosScreen(state: CirrusState, model: CirrusViewModel) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             PhotosSection.entries.forEach { choice ->
                                 FilterChip(
@@ -213,30 +287,42 @@ internal fun PhotosScreen(state: CirrusState, model: CirrusViewModel) {
                         }
                     }
                     AnimatedContent(
-                        targetState = Triple(section, albumId, generation),
+                        targetState = Triple(section, albumId, feedKey),
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         transitionSpec = { fadeIn(effects) togetherWith fadeOut(effects) },
                         label = "photosContent",
-                    ) { (currentSection, currentAlbumId, _) ->
+                    ) { (currentSection, currentAlbumId, currentFeedKey) ->
                         val currentAlbum = currentAlbumId?.let { PhotoAlbum(it, albumName, manual) }
-                        if (currentSection == PhotosSection.ALBUMS && currentAlbum == null) {
-                            AlbumList(
-                                model = model,
-                                onLoaded = { refreshing = false },
-                                open = { selected ->
-                                    albumName = selected.name
-                                    manual = selected.manual
-                                    albumId = selected.id
-                                },
-                            )
+                        val pageKey = if (currentSection == PhotosSection.ALBUMS && currentAlbum == null) {
+                            "ALBUMS"
                         } else {
-                            PhotoGrid(
-                                model = model,
-                                thumbnails = thumbnails,
-                                favorites = currentSection == PhotosSection.FAVORITES,
-                                album = currentAlbum,
-                                onLoaded = { refreshing = false },
-                            )
+                            currentFeedKey
+                        }
+                        scrollHolder.SaveableStateProvider(pageKey) {
+                            if (currentSection == PhotosSection.ALBUMS && currentAlbum == null) {
+                                AlbumGrid(
+                                    model = model,
+                                    state = albumsState,
+                                    thumbnails = thumbnails,
+                                    onLoaded = { refreshing = false },
+                                    open = { selected ->
+                                        albumName = selected.name
+                                        manual = selected.manual
+                                        albumId = selected.id
+                                    },
+                                )
+                            } else {
+                                val feed = feeds.getOrPut(currentFeedKey) { PhotoFeedState() }
+                                PhotoGrid(
+                                    model = model,
+                                    feed = feed,
+                                    thumbnails = thumbnails,
+                                    favorites = currentSection == PhotosSection.FAVORITES,
+                                    album = currentAlbum,
+                                    compactGrid = compactGrid,
+                                    onLoaded = { refreshing = false },
+                                )
+                            }
                         }
                     }
                 }
@@ -246,72 +332,63 @@ internal fun PhotosScreen(state: CirrusState, model: CirrusViewModel) {
 }
 
 @Composable
-private fun AlbumList(
+private fun AlbumGrid(
     model: CirrusViewModel,
+    state: AlbumsState,
+    thumbnails: ThumbnailCache,
     onLoaded: () -> Unit,
     open: (PhotoAlbum) -> Unit,
 ) {
-    var albums by remember { mutableStateOf<List<PhotoAlbum>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
-
-    LaunchedEffect(attempt) {
-        loading = true
-        error = null
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(state.loadTrigger) {
+        if (state.initialized) {
+            onLoaded()
+            return@LaunchedEffect
+        }
+        state.loading = true
+        state.error = null
         try {
-            albums = model.photoAlbums()
+            state.list = model.photoAlbums()
+            state.initialized = true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = model.messageFor(e)
+            state.error = model.messageFor(e)
         } finally {
-            loading = false
+            state.loading = false
             onLoaded()
         }
     }
 
-    val list = albums
+    val list = state.list
     when {
-        loading && list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        state.loading && list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             LoadingIndicator()
         }
-        error != null && list.isNullOrEmpty() -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
-            ErrorCard(error.orEmpty(), onDismiss = { error = null }, onRetry = { attempt++ })
+        state.error != null && list.isNullOrEmpty() -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+            ErrorCard(state.error.orEmpty(), onDismiss = { state.error = null }, onRetry = { state.reset() })
         }
         list.isNullOrEmpty() -> PhotosEmptyState()
-        else -> LazyColumn(
+        else -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(156.dp),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            itemsIndexed(list, key = { _, it -> it.id }) { index, album ->
-                val title = album.name.ifBlank { stringResource(R.string.photos_unnamed_album) }
-                SegmentedListItem(
+            items(list, key = { it.id }) { album ->
+                AlbumCard(
+                    album = album,
+                    coverUrl = state.covers[album.id],
+                    hasCoverLoaded = state.covers.containsKey(album.id),
+                    onNeedCover = {
+                        val page = runCatching { model.photoPage(false, album, null) }.getOrNull()
+                        state.covers[album.id] = page?.items?.firstOrNull()?.thumbnail
+                    },
+                    thumbnails = thumbnails,
+                    model = model,
                     onClick = { open(album) },
-                    shapes = ListItemDefaults.segmentedShapes(index, list.size),
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                    leadingContent = {
-                        Box(
-                            Modifier.size(40.dp)
-                                .clip(MaterialTheme.shapes.medium)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                CirrusIcons.Image,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    },
-                    content = {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    trailingContent = {
-                        Icon(CirrusIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    },
                 )
             }
         }
@@ -319,104 +396,218 @@ private fun AlbumList(
 }
 
 @Composable
+private fun AlbumCard(
+    album: PhotoAlbum,
+    coverUrl: String?,
+    hasCoverLoaded: Boolean,
+    onNeedCover: suspend () -> Unit,
+    thumbnails: ThumbnailCache,
+    model: CirrusViewModel,
+    onClick: () -> Unit,
+) {
+    LaunchedEffect(album.id, hasCoverLoaded) {
+        if (!hasCoverLoaded) onNeedCover()
+    }
+    val bitmap by produceState<Bitmap?>(null, coverUrl) {
+        value = if (coverUrl != null) thumbnails.load(coverUrl, model, maxDim = 512) else null
+    }
+    val title = album.name.ifBlank { stringResource(R.string.photos_unnamed_album) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(MaterialTheme.shapes.large)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            val image = bitmap
+            if (image != null) {
+                Image(
+                    bitmap = image.asImageBitmap(),
+                    contentDescription = title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Icon(
+                    CirrusIcons.Image,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
+
+private sealed interface TimelineEntry {
+    val key: String
+
+    data class Header(override val key: String, val title: String, val count: Int) : TimelineEntry
+    data class Tile(override val key: String, val index: Int, val photo: PhotoItem) : TimelineEntry
+}
+
+@Composable
 private fun PhotoGrid(
     model: CirrusViewModel,
+    feed: PhotoFeedState,
     thumbnails: ThumbnailCache,
     favorites: Boolean,
     album: PhotoAlbum?,
+    compactGrid: Boolean,
     onLoaded: () -> Unit,
 ) {
-    val items = remember { mutableStateListOf<PhotoItem>() }
-    val seen = remember { mutableSetOf<String>() }
+    val context = LocalContext.current
     val grid = rememberLazyGridState()
-    var next by remember { mutableStateOf<PhotoCursor?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableIntStateOf(0) }
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(attempt) {
-        loading = true
-        error = null
+    LaunchedEffect(feed.loadTrigger) {
+        if (feed.initialized && feed.next == null) {
+            onLoaded()
+            return@LaunchedEffect
+        }
+        if (feed.initialized && feed.items.isNotEmpty() && feed.loadTrigger == 0) {
+            onLoaded()
+            return@LaunchedEffect
+        }
+        feed.loading = true
+        feed.error = null
         try {
-            val page = model.photoPage(favorites, album, next)
-            items.addAll(page.items.filter { seen.add(it.id) })
-            next = page.next
+            val page = model.photoPage(favorites, album, feed.next)
+            feed.items.addAll(page.items.filter { feed.seen.add(it.id) })
+            feed.next = page.next
+            feed.initialized = true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = model.messageFor(e)
+            feed.error = model.messageFor(e)
         } finally {
-            loading = false
+            feed.loading = false
             onLoaded()
         }
     }
 
-    LaunchedEffect(next, loading, error) {
-        if (next != null && !loading && error == null) {
+    LaunchedEffect(feed.next, feed.loading, feed.error) {
+        if (feed.next != null && !feed.loading && feed.error == null) {
             snapshotFlow {
-                items.isEmpty() || (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= items.size - 8
+                feed.items.isEmpty() || (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= feed.items.size - 8
             }.first { it }
-            attempt++
+            feed.loadTrigger++
         }
     }
 
+    val todayLabel = stringResource(R.string.photos_date_today)
+    val yesterdayLabel = stringResource(R.string.photos_date_yesterday)
+    val unknownDateLabel = stringResource(R.string.photos_date_unknown)
+    val timeline = remember(feed.items.size, todayLabel, yesterdayLabel, unknownDateLabel) {
+        buildTimelineEntries(context, feed.items, todayLabel, yesterdayLabel, unknownDateLabel)
+    }
+
     when {
-        loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        feed.loading && feed.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             LoadingIndicator()
         }
-        error != null && items.isEmpty() -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
-            ErrorCard(error.orEmpty(), onDismiss = { error = null }, onRetry = { attempt++ })
+        feed.error != null && feed.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+            ErrorCard(feed.error.orEmpty(), onDismiss = { feed.error = null }, onRetry = { feed.loadTrigger++ })
         }
-        items.isEmpty() -> PhotosEmptyState()
+        feed.items.isEmpty() -> PhotosEmptyState()
         else -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(108.dp),
+            columns = GridCells.Adaptive(if (compactGrid) 80.dp else 108.dp),
             state = grid,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            itemsIndexed(items, key = { _, photo -> photo.id }) { index, photo ->
-                val url = photo.thumbnail
-                val bitmap by produceState<Bitmap?>(null, url) {
-                    value = null
-                    if (url != null) value = thumbnails.load(url, model, maxDim = 512)
-                }
-                Box(
-                    Modifier.fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable { viewerIndex = index },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val image = bitmap
-                    if (image != null) {
-                        Image(
-                            image.asImageBitmap(),
-                            contentDescription = stringResource(R.string.photos_thumbnail, index + 1),
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        Icon(
-                            CirrusIcons.Image,
-                            contentDescription = stringResource(R.string.photos_thumbnail, index + 1),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(24.dp),
-                        )
+            items(
+                items = timeline,
+                key = { it.key },
+                span = { entry ->
+                    when (entry) {
+                        is TimelineEntry.Header -> GridItemSpan(maxLineSpan)
+                        is TimelineEntry.Tile -> GridItemSpan(1)
+                    }
+                },
+            ) { entry ->
+                when (entry) {
+                    is TimelineEntry.Header -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = entry.title,
+                                style = MaterialTheme.typography.titleSmallEmphasized,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = entry.count.toString(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    is TimelineEntry.Tile -> {
+                        val url = entry.photo.thumbnail
+                        val bitmap by produceState<Bitmap?>(null, url) {
+                            value = null
+                            if (url != null) value = thumbnails.load(url, model, maxDim = 512)
+                        }
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { viewerIndex = entry.index },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val image = bitmap
+                            if (image != null) {
+                                Image(
+                                    image.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.photos_thumbnail, entry.index + 1),
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            } else {
+                                Icon(
+                                    CirrusIcons.Image,
+                                    contentDescription = stringResource(R.string.photos_thumbnail, entry.index + 1),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
-            if (loading || error != null) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+            if (feed.loading || feed.error != null) {
+                item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
                     Box(
                         Modifier.fillMaxWidth().padding(vertical = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (error != null) {
-                            ErrorCard(error.orEmpty(), onDismiss = { error = null }, onRetry = { attempt++ })
+                        if (feed.error != null) {
+                            ErrorCard(feed.error.orEmpty(), onDismiss = { feed.error = null }, onRetry = { feed.loadTrigger++ })
                         } else {
                             LoadingIndicator(Modifier.size(28.dp))
                         }
@@ -428,12 +619,68 @@ private fun PhotoGrid(
 
     viewerIndex?.let { startIndex ->
         PhotoLightbox(
-            items = items,
+            items = feed.items,
             start = startIndex,
             thumbnails = thumbnails,
             model = model,
             onClose = { viewerIndex = null },
         )
+    }
+}
+
+private fun buildTimelineEntries(
+    context: Context,
+    items: List<PhotoItem>,
+    todayLabel: String,
+    yesterdayLabel: String,
+    unknownDateLabel: String,
+): List<TimelineEntry> {
+    if (items.isEmpty()) return emptyList()
+    val now = Calendar.getInstance()
+    val todayYear = now.get(Calendar.YEAR)
+    val todayDay = now.get(Calendar.DAY_OF_YEAR)
+    val yesterday = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val yesterdayYear = yesterday.get(Calendar.YEAR)
+    val yesterdayDay = yesterday.get(Calendar.DAY_OF_YEAR)
+    val cal = Calendar.getInstance()
+
+    fun dayBucket(ts: Long?): Pair<String, String> {
+        if (ts == null || ts <= 0L) return "unknown" to unknownDateLabel
+        cal.timeInMillis = ts
+        val y = cal.get(Calendar.YEAR)
+        val d = cal.get(Calendar.DAY_OF_YEAR)
+        val key = "$y-$d"
+        val label = when {
+            y == todayYear && d == todayDay -> todayLabel
+            y == yesterdayYear && d == yesterdayDay -> yesterdayLabel
+            y == todayYear -> DateUtils.formatDateTime(
+                context,
+                ts,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
+            )
+            else -> DateUtils.formatDateTime(
+                context,
+                ts,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
+            )
+        }
+        return key to label
+    }
+
+    val grouped = linkedMapOf<String, Pair<String, MutableList<Pair<Int, PhotoItem>>>>()
+    items.forEachIndexed { index, item ->
+        val (key, label) = dayBucket(item.assetDate)
+        grouped.getOrPut(key) { label to mutableListOf() }.second.add(index to item)
+    }
+
+    return buildList(items.size + grouped.size) {
+        grouped.forEach { (bucketKey, pair) ->
+            val (label, entries) = pair
+            add(TimelineEntry.Header(key = "header_$bucketKey", title = label, count = entries.size))
+            entries.forEach { (idx, photo) ->
+                add(TimelineEntry.Tile(key = photo.id, index = idx, photo = photo))
+            }
+        }
     }
 }
 
@@ -477,21 +724,67 @@ private fun PhotoLightbox(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val pagerState = rememberPagerState(initialPage = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
     var chromeVisible by remember { mutableStateOf(true) }
     var backdropAlpha by remember { mutableFloatStateOf(1f) }
+    var actionBusy by remember { mutableStateOf(false) }
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val current = items.getOrNull(pagerState.currentPage)
 
+    val savedMsg = stringResource(R.string.photos_saved)
+    val saveFailedMsg = stringResource(R.string.photos_save_failed)
+    val shareFailedMsg = stringResource(R.string.photos_share_failed)
+
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
         val url = current?.previewUrl ?: current?.thumbnail ?: return@rememberLauncherForActivityResult
-        if (uri != null) {
-            val bytes = thumbnails.raw(url)
-            if (bytes != null) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                }
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            actionBusy = true
+            val ok = try {
+                val bytes = thumbnails.fetchRaw(url, model)
+                if (bytes != null) {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null
+                    }
+                } else false
+            } catch (_: Exception) {
+                false
+            } finally {
+                actionBusy = false
             }
+            snackbar.showSnackbar(if (ok) savedMsg else saveFailedMsg)
+        }
+    }
+
+    fun shareCurrent() {
+        val url = current?.previewUrl ?: current?.thumbnail ?: return
+        val page = pagerState.currentPage
+        scope.launch {
+            actionBusy = true
+            val shared = try {
+                val bytes = thumbnails.fetchRaw(url, model)
+                if (bytes != null) {
+                    withContext(Dispatchers.IO) {
+                        val dir = File(context.cacheDir, "share_photos").apply { mkdirs() }
+                        val file = File(dir, "photo_${page + 1}.jpg")
+                        file.writeBytes(bytes)
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                        val intent = Intent(Intent.ACTION_SEND)
+                            .setType("image/jpeg")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        true
+                    }
+                } else false
+            } catch (_: Exception) {
+                false
+            } finally {
+                actionBusy = false
+            }
+            if (!shared) snackbar.showSnackbar(shareFailedMsg)
         }
     }
 
@@ -530,27 +823,56 @@ private fun PhotoLightbox(
                 }
             }
 
+            val dateText = current?.assetDate?.takeIf { it > 0L }?.let { ts ->
+                DateUtils.formatDateTime(
+                    context,
+                    ts,
+                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
+                )
+            }
+
             AnimatedVisibility(
-                visible = chromeVisible && items.size > 1,
+                visible = chromeVisible && (items.size > 1 || dateText != null),
                 enter = fadeIn(effects),
                 exit = fadeOut(effects),
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.Black.copy(alpha = 0.5f),
                     contentColor = Color.White,
                     modifier = Modifier
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                         .padding(top = 12.dp),
                 ) {
-                    Text(
-                        "${pagerState.currentPage + 1} / ${items.size}",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (items.size > 1) {
+                            Text(
+                                "${pagerState.currentPage + 1} / ${items.size}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                        if (dateText != null) {
+                            Text(
+                                dateText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
+                        }
+                    }
                 }
             }
+
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(bottom = 96.dp),
+            )
 
             AnimatedVisibility(
                 visible = chromeVisible,
@@ -568,7 +890,13 @@ private fun PhotoLightbox(
                         Icon(Icons.Rounded.Close, stringResource(R.string.action_close))
                     }
                     IconButton(
-                        enabled = (current?.previewUrl ?: current?.thumbnail) != null,
+                        enabled = !actionBusy && (current?.previewUrl ?: current?.thumbnail) != null,
+                        onClick = ::shareCurrent,
+                    ) {
+                        Icon(Icons.Rounded.Share, stringResource(R.string.action_share))
+                    }
+                    IconButton(
+                        enabled = !actionBusy && (current?.previewUrl ?: current?.thumbnail) != null,
                         onClick = { saveLauncher.launch("photo_${pagerState.currentPage + 1}.jpg") },
                     ) {
                         Icon(CirrusIcons.Download, stringResource(R.string.action_download))
@@ -723,17 +1051,21 @@ private class ThumbnailCache {
     }
 
     fun peek(url: String): Bitmap? = images.get(url)
-    fun raw(url: String): ByteArray? = rawBytes.get(url)
+
+    suspend fun fetchRaw(url: String, model: CirrusViewModel): ByteArray? =
+        rawBytes.get(url) ?: withContext(Dispatchers.IO) {
+            rawBytes.get(url) ?: try {
+                model.photoThumbnail(url)?.also { rawBytes.put(url, it) }
+            } catch (_: java.io.IOException) {
+                null
+            }
+        }
 
     suspend fun load(url: String, model: CirrusViewModel, maxDim: Int = 512): Bitmap? {
         val cacheKey = "$url@$maxDim"
         return images.get(cacheKey) ?: reads.withPermit {
             images.get(cacheKey) ?: withContext(Dispatchers.IO) {
-                val data = rawBytes.get(url) ?: try {
-                    model.photoThumbnail(url)?.also { rawBytes.put(url, it) }
-                } catch (_: java.io.IOException) {
-                    null
-                } ?: return@withContext null
+                val data = fetchRaw(url, model) ?: return@withContext null
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(data, 0, data.size, options)
                 options.inJustDecodeBounds = false

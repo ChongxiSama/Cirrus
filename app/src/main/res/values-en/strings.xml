@@ -534,6 +534,15 @@
     <string name="photos_unnamed_album">Untitled album</string>
     <string name="photos_empty">No items</string>
     <string name="photos_thumbnail">Photo %1$d</string>
+    <string name="photos_date_today">Today</string>
+    <string name="photos_date_yesterday">Yesterday</string>
+    <string name="photos_date_unknown">Unknown date</string>
+    <string name="photos_saved">Photo saved</string>
+    <string name="photos_save_failed">Could not save photo</string>
+    <string name="photos_share_failed">Could not share photo</string>
+    <string name="photos_density_compact">Compact grid</string>
+    <string name="photos_density_standard">Standard grid</string>
+    <string name="action_share">Share</string>
     <string name="account_devices">Devices and latest backups</string>
     <string name="account_devices_summary">Linked Apple devices and backup times</string>
     <string name="account_recovery">Data recovery</string>

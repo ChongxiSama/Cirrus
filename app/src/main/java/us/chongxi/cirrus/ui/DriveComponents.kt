@@ -56,6 +56,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -355,10 +356,118 @@ internal fun Breadcrumbs(path: List<FolderLocation>, enabled: Boolean, onGo: (In
 }
 
 @Composable
+internal fun BrowserControlBar(
+    sort: SortField,
+    descending: Boolean,
+    foldersFirst: Boolean,
+    showGrid: Boolean,
+    onSelectSort: (SortField) -> Unit,
+    onToggleDescending: () -> Unit,
+    onToggleFoldersFirst: () -> Unit,
+    onSelectView: (Boolean) -> Unit,
+) {
+    var sortMenu by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box {
+            Surface(
+                onClick = { sortMenu = true },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        CirrusIcons.Sort,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "${stringResource(sort.labelRes)} ${if (descending) "↓" else "↑"}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+            DropdownMenuPopup(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                val sortCount = SortField.entries.size
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
+                    SortField.entries.forEachIndexed { index, field ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(field.labelRes)) },
+                            shape = MenuDefaults.itemShape(index, sortCount).shape,
+                            leadingIcon = { RadioButton(selected = sort == field, onClick = null) },
+                            onClick = { onSelectSort(field); sortMenu = false },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (descending) R.string.menu_sort_ascending else R.string.menu_sort_descending)) },
+                        shape = MenuDefaults.itemShape(0, 2).shape,
+                        onClick = { onToggleDescending(); sortMenu = false },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.menu_folders_first)) },
+                        shape = MenuDefaults.itemShape(1, 2).shape,
+                        leadingIcon = { Checkbox(checked = foldersFirst, onCheckedChange = null) },
+                        onClick = { onToggleFoldersFirst(); sortMenu = false },
+                    )
+                }
+            }
+        }
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Row(
+                modifier = Modifier.padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf(false to CirrusIcons.ViewList, true to CirrusIcons.GridView).forEach { (grid, icon) ->
+                    val active = showGrid == grid
+                    val label = stringResource(if (grid) R.string.view_grid else R.string.view_list)
+                    Surface(
+                        onClick = { onSelectView(grid) },
+                        shape = CircleShape,
+                        color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(width = 36.dp, height = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = label,
+                                modifier = Modifier.size(18.dp),
+                                tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun FileList(
     rows: List<DriveItem>,
     selected: Set<String>,
     listState: LazyListState,
+    header: (@Composable () -> Unit)? = null,
     onOpen: (DriveItem) -> Unit,
     onToggle: (DriveItem) -> Unit,
     onMenu: (DriveItem) -> Unit,
@@ -375,6 +484,11 @@ internal fun FileList(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 112.dp),
         ) {
+            if (header != null) {
+                item(key = "list_header") {
+                    header()
+                }
+            }
             items(rows, key = { it.id }) { item ->
                 Box(Modifier.animateItem()) {
                     FileRow(
@@ -397,6 +511,7 @@ internal fun FileGrid(
     rows: List<DriveItem>,
     gridState: LazyGridState,
     selected: Set<String>,
+    header: (@Composable () -> Unit)? = null,
     onOpen: (DriveItem) -> Unit,
     onToggle: (DriveItem) -> Unit,
     onMenu: (DriveItem) -> Unit,
@@ -409,13 +524,18 @@ internal fun FileGrid(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 136.dp),
+            columns = GridCells.Adaptive(minSize = 112.dp),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (header != null) {
+                item(key = "grid_header", span = { GridItemSpan(maxLineSpan) }) {
+                    header()
+                }
+            }
             gridItems(rows, key = { it.id }) { item ->
                 FileTile(
                     item = item,
@@ -460,33 +580,40 @@ private fun FileTile(
                 },
                 onClick = { if (selectionMode) onToggle() else onOpen() },
             )
-            .padding(14.dp),
+            .padding(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TypeBadge(item.kind(), 52.dp)
+            TypeBadge(item.kind(), 40.dp)
             Spacer(Modifier.weight(1f))
             if (selectionMode) {
                 Checkbox(checked = selected, onCheckedChange = null)
             } else {
                 Box {
-                    IconButton(onClick = onMenu) {
-                        Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_item_actions, item.name))
+                    IconButton(
+                        onClick = onMenu,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            stringResource(R.string.cd_item_actions, item.name),
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                     menu()
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             item.name,
             style = MaterialTheme.typography.titleSmall,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             item.metaLine(context),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -541,7 +668,12 @@ private fun FileRow(
     ListItem(
         headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
-            Text(item.metaLine(context), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                item.metaLine(context),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
         leadingContent = { TypeBadge(item.kind()) },
         trailingContent = {

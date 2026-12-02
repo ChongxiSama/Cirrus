@@ -169,6 +169,8 @@ import java.util.Date
 
 private enum class FolderPhase { SKELETON, EMPTY, LIST }
 
+private enum class DriveTopBarMode { NORMAL, SELECTION, SEARCH }
+
 /** The folder view choices outlive the process; a file browser that forgets them is annoying. */
 private object BrowserPreference {
     private const val FILE = "cirrus_folder_view"
@@ -367,12 +369,18 @@ internal fun DriveBrowser(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
+            val topBarMode = when {
+                searchActive -> DriveTopBarMode.SEARCH
+                selection.isNotEmpty() -> DriveTopBarMode.SELECTION
+                else -> DriveTopBarMode.NORMAL
+            }
             AnimatedContent(
-                targetState = searchActive,
+                targetState = topBarMode,
                 transitionSpec = { fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec) },
                 label = "topBar",
-            ) { searching ->
-            if (searching) {
+            ) { mode ->
+            when (mode) {
+            DriveTopBarMode.SEARCH -> {
                 TopAppBar(
                     navigationIcon = {
                         IconButton(onClick = { leaveSearch() }) {
@@ -428,14 +436,39 @@ internal fun DriveBrowser(
                         }
                     },
                 )
-            } else {
-                LargeFlexibleTopAppBar(
+            }
+            DriveTopBarMode.SELECTION -> {
+                val allSelected = rows.isNotEmpty() && rows.all { it.id in selected }
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { selected = emptySet() }) {
+                            Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
+                        }
+                    },
                     title = {
                         Text(
-                            if (selection.isEmpty()) directory.name
-                            else pluralStringResource(R.plurals.plural_files_selected, selection.size, selection.size),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            pluralStringResource(R.plurals.plural_files_selected, selection.size, selection.size),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                    },
+                    actions = {
+                        TextButton(
+                            enabled = !state.busy && rows.isNotEmpty(),
+                            onClick = {
+                                selected = if (allSelected) selected - rows.map { it.id }.toSet()
+                                else selected + rows.map { it.id }
+                            },
+                        ) {
+                            Text(stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all))
+                        }
+                    },
+                )
+            }
+            DriveTopBarMode.NORMAL -> {
+                LargeFlexibleTopAppBar(
+                    title = {
+                        Text(directory.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     subtitle = {
                         Text(
@@ -444,82 +477,37 @@ internal fun DriveBrowser(
                         )
                     },
                     navigationIcon = {
-                        when {
-                            selection.isNotEmpty() -> IconButton(onClick = { selected = emptySet() }) {
-                                Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
-                            }
-                            else -> IconButton(
-                                enabled = !state.busy,
-                                onClick = if (state.path.size > 1) model::back else onBackToMenu,
-                            ) {
-                                val label = if (state.path.size > 1) R.string.cd_parent_folder else R.string.cd_back
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(label))
-                            }
+                        IconButton(
+                            enabled = !state.busy,
+                            onClick = if (state.path.size > 1) model::back else onBackToMenu,
+                        ) {
+                            val label = if (state.path.size > 1) R.string.cd_parent_folder else R.string.cd_back
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(label))
                         }
                     },
                     actions = {
-                        if (selection.isEmpty()) {
-                            IconButton(onClick = { searchCloud = true; searchActive = true }) {
-                                Icon(Icons.Rounded.Search, stringResource(R.string.cd_search))
-                            }
-                            IconButton(onClick = { transferSheet = true }) {
-                                Icon(CirrusIcons.Download, stringResource(R.string.menu_transfer_history))
-                            }
-                            Box {
-                                IconButton(onClick = { appMenu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_more)) }
-                                DropdownMenuPopup(expanded = appMenu, onDismissRequest = { appMenu = false }) {
-                                    val actionCount = if (state.path.size > 1) 2 else 1
-                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 3)) {
+                        IconButton(onClick = { searchCloud = true; searchActive = true }) {
+                            Icon(Icons.Rounded.Search, stringResource(R.string.cd_search))
+                        }
+                        IconButton(onClick = { transferSheet = true }) {
+                            Icon(CirrusIcons.Download, stringResource(R.string.menu_transfer_history))
+                        }
+                        Box {
+                            IconButton(onClick = { appMenu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_more)) }
+                            DropdownMenuPopup(expanded = appMenu, onDismissRequest = { appMenu = false }) {
+                                val actionCount = if (state.path.size > 1) 2 else 1
+                                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.menu_refresh)) },
+                                        shape = MenuDefaults.itemShape(0, actionCount).shape,
+                                        enabled = !state.busy,
+                                        onClick = { appMenu = false; model.refresh() },
+                                    )
+                                    if (state.path.size > 1) {
                                         DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.menu_refresh)) },
-                                            shape = MenuDefaults.itemShape(0, actionCount).shape,
-                                            enabled = !state.busy,
-                                            onClick = { appMenu = false; model.refresh() },
-                                        )
-                                        if (state.path.size > 1) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.menu_trash)) },
-                                                shape = MenuDefaults.itemShape(1, actionCount).shape,
-                                                onClick = { appMenu = false; model.openLibrary(LibraryKind.TRASH) },
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 3)) {
-                                        listOf(false, true).forEachIndexed { index, grid ->
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(if (grid) R.string.view_grid else R.string.view_list)) },
-                                                shape = MenuDefaults.itemShape(index, 2).shape,
-                                                leadingIcon = { RadioButton(selected = grid == showGrid, onClick = null) },
-                                                onClick = {
-                                                    gridPreference = grid
-                                                    BrowserPreference.saveGridView(context, grid)
-                                                    appMenu = false
-                                                },
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-                                    val sortCount = SortField.entries.size + 2
-                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, 3)) {
-                                        SortField.entries.forEachIndexed { index, field ->
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(field.labelRes)) },
-                                                shape = MenuDefaults.itemShape(index, sortCount).shape,
-                                                leadingIcon = { RadioButton(selected = sort == field, onClick = null) },
-                                                onClick = { sort = field; descending = field != SortField.NAME; appMenu = false },
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(if (descending) R.string.menu_sort_ascending else R.string.menu_sort_descending)) },
-                                            shape = MenuDefaults.itemShape(SortField.entries.size, sortCount).shape,
-                                            onClick = { descending = !descending; appMenu = false },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.menu_folders_first)) },
-                                            shape = MenuDefaults.itemShape(SortField.entries.size + 1, sortCount).shape,
-                                            leadingIcon = { Checkbox(checked = foldersFirst, onCheckedChange = null) },
-                                            onClick = { foldersFirst = !foldersFirst; appMenu = false },
+                                            text = { Text(stringResource(R.string.menu_trash)) },
+                                            shape = MenuDefaults.itemShape(1, actionCount).shape,
+                                            onClick = { appMenu = false; model.openLibrary(LibraryKind.TRASH) },
                                         )
                                     }
                                 }
@@ -528,6 +516,7 @@ internal fun DriveBrowser(
                     },
                     scrollBehavior = scrollBehavior,
                 )
+            }
             }
             }
         },
@@ -637,62 +626,23 @@ internal fun DriveBrowser(
                     }
                 }
                 AnimatedVisibility(
-                    visible = !state.complete && state.items.isNotEmpty(),
+                    visible = !searchActive && state.items.isNotEmpty(),
                     enter = fadeIn(effectsSpec) + expandVertically(sizeSpec),
                     exit = fadeOut(effectsSpec) + shrinkVertically(sizeSpec),
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        val expected = state.expectedCount
-                        Text(
-                            if (expected != null && expected > state.items.size)
-                                stringResource(R.string.files_partial_progress, state.items.size, expected)
-                            else stringResource(R.string.files_partial_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = state.cacheStale,
-                    enter = fadeIn(effectsSpec) + expandVertically(sizeSpec),
-                    exit = fadeOut(effectsSpec) + shrinkVertically(sizeSpec),
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        Row(
-                            Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Warning, null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(R.string.cache_stale_title),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                )
-                                state.cacheAt?.let { at ->
-                                    Text(
-                                        stringResource(R.string.cache_stale_message, timeText(at)),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
-                                    )
-                                }
-                            }
-                            TextButton(onClick = model::refresh) { Text(stringResource(R.string.action_retry)) }
-                        }
-                    }
+                    BrowserControlBar(
+                        sort = sort,
+                        descending = descending,
+                        foldersFirst = foldersFirst,
+                        showGrid = showGrid,
+                        onSelectSort = { field -> sort = field; descending = field != SortField.NAME },
+                        onToggleDescending = { descending = !descending },
+                        onToggleFoldersFirst = { foldersFirst = !foldersFirst },
+                        onSelectView = { grid ->
+                            gridPreference = grid
+                            BrowserPreference.saveGridView(context, grid)
+                        },
+                    )
                 }
                 if (searchActive) {
                     Row(
@@ -813,11 +763,73 @@ internal fun DriveBrowser(
                                 FolderPhase.LIST -> scrollPositions.SaveableStateProvider(directory.id) {
                                     val listState = rememberLazyListState()
                                     val gridState = rememberLazyGridState()
+                                    val hasPartialNotice = !state.complete && state.items.isNotEmpty()
+                                    val listHeader: (@Composable () -> Unit)? = if (state.cacheStale || hasPartialNotice) {
+                                        {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                if (state.cacheStale) {
+                                                    Surface(
+                                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                                        shape = MaterialTheme.shapes.large,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    ) {
+                                                        Row(
+                                                            Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            Icon(
+                                                                Icons.Rounded.Warning, null,
+                                                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                                modifier = Modifier.size(18.dp),
+                                                            )
+                                                            Spacer(Modifier.width(8.dp))
+                                                            Column(Modifier.weight(1f)) {
+                                                                Text(
+                                                                    stringResource(R.string.cache_stale_title),
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                                )
+                                                                state.cacheAt?.let { at ->
+                                                                    Text(
+                                                                        stringResource(R.string.cache_stale_message, timeText(at)),
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                                                                    )
+                                                                }
+                                                            }
+                                                            TextButton(onClick = model::refresh) { Text(stringResource(R.string.action_retry)) }
+                                                        }
+                                                    }
+                                                }
+                                                if (hasPartialNotice) {
+                                                    Surface(
+                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        shape = MaterialTheme.shapes.large,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    ) {
+                                                        val expected = state.expectedCount
+                                                        Text(
+                                                            if (expected != null && expected > state.items.size)
+                                                                stringResource(R.string.files_partial_progress, state.items.size, expected)
+                                                            else stringResource(R.string.files_partial_notice),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else null
                                     if (showGrid) {
                                         FileGrid(
                                             rows = rows,
                                             gridState = gridState,
                                             selected = selected,
+                                            header = listHeader,
                                             onOpen = openItem,
                                             onToggle = { toggle(it) },
                                             onMenu = { rowMenu = it.id },
@@ -828,6 +840,7 @@ internal fun DriveBrowser(
                                             rows = rows,
                                             selected = selected,
                                             listState = listState,
+                                            header = listHeader,
                                             onOpen = openItem,
                                             onToggle = { toggle(it) },
                                             onMenu = { rowMenu = it.id },
@@ -849,14 +862,7 @@ internal fun DriveBrowser(
                 HorizontalFloatingToolbar(
                     expanded = true,
                     colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-                    leadingContent = {
-                        IconButton(onClick = { selected = emptySet() }) {
-                            Icon(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection))
-                        }
-                    },
                     content = {
-                        Text(pluralStringResource(R.plurals.plural_files_count, selection.size, selection.size), style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                        Spacer(Modifier.width(16.dp))
                         IconButton(enabled = !state.busy, onClick = { downloadTree.launch(null) }) {
                             Icon(CirrusIcons.Download, stringResource(R.string.cd_download_selected))
                         }
@@ -865,20 +871,6 @@ internal fun DriveBrowser(
                         }
                         IconButton(enabled = !state.busy && selectionEditable, onClick = { trash = selection }) {
                             Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete))
-                        }
-                        val allSelected = rows.isNotEmpty() && rows.all { it.id in selected }
-                        IconToggleButton(
-                            checked = allSelected,
-                            enabled = !state.busy && rows.isNotEmpty(),
-                            onCheckedChange = {
-                                selected = if (allSelected) selected - rows.map { it.id }.toSet()
-                                else selected + rows.map { it.id }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Rounded.Check,
-                                stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all),
-                            )
                         }
                     },
                 )
