@@ -1,0 +1,573 @@
+---
+const repoUrl = "https://github.com/ChongxiSama/Cirrus";
+const releasesUrl = "https://github.com/ChongxiSama/Cirrus/releases";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cirrus — A native iCloud client for Android</title>
+    <meta
+      name="description"
+      content="Sign in directly with your Apple Account on Android. Local SRP & 2FA authentication, Android Keystore encrypted session, iCloud Drive, Photos, and SAF integration. Open source under GPL-3.0."
+    />
+    <meta
+      name="keywords"
+      content="Cirrus, iCloud Android, iCloud Drive Android, iCloud Photos Android, open source iCloud client, Android SAF iCloud, Apple Account Android"
+    />
+    <meta name="author" content="Chongxi" />
+    <meta name="theme-color" content="#39c5bb" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://cirrus.chongxi.us/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://cirrus.chongxi.us/" />
+    <meta property="og:site_name" content="Cirrus" />
+    <meta property="og:title" content="Cirrus — A native iCloud client for Android" />
+    <meta
+      property="og:description"
+      content="Sign in directly with your Apple Account on Android. Local SRP & 2FA, Android Keystore encrypted sessions, zero tracking, open source under GPL-3.0."
+    />
+    <meta property="og:image" content="https://cirrus.chongxi.us/icon.png" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Cirrus — A native iCloud client for Android" />
+    <meta
+      name="twitter:description"
+      content="A native, open-source iCloud client for Android with local SRP & 2FA, iCloud Drive, Photos, and SAF integration."
+    />
+    <meta name="twitter:image" content="https://cirrus.chongxi.us/icon.png" />
+
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+
+    <script
+      type="application/ld+json"
+      set:html={JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: "Cirrus",
+        operatingSystem: "Android 8.0+",
+        applicationCategory: "UtilitiesApplication",
+        description:
+          "A native iCloud client for Android with local SRP & 2FA authentication, Android Keystore encrypted sessions, iCloud Drive, iCloud Photos, and SAF integration.",
+        license: "https://www.gnu.org/licenses/gpl-3.0.html",
+        downloadUrl: releasesUrl,
+        codeRepository: repoUrl,
+        sameAs: [repoUrl],
+        author: {
+          "@type": "Person",
+          "@id": "https://chongxi.us/#person",
+          name: "Chongxi",
+          url: "https://chongxi.us/",
+        },
+        publisher: {
+          "@type": "Person",
+          "@id": "https://chongxi.us/#person",
+        },
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "USD",
+        },
+      })}
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #f8fafc;
+        --text: #0f172a;
+        --text-muted: #526071;
+        --border: rgba(15, 23, 42, 0.08);
+        --accent: #39c5bb;
+        --accent-hover: #2eb3a9;
+        --accent-ink: #042f2c;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a0d10;
+          --surface: #11161b;
+          --text: #f1f5f9;
+          --text-muted: #8b98a5;
+          --border: rgba(241, 245, 249, 0.09);
+          --accent: #39c5bb;
+          --accent-hover: #4fd1c8;
+          --accent-ink: #042f2c;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html {
+        scroll-behavior: smooth;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB",
+          "Microsoft YaHei", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .container {
+        max-width: 780px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: color-mix(in srgb, var(--bg) 85%, transparent);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+
+      .nav {
+        height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-weight: 600;
+        font-size: 0.95rem;
+        letter-spacing: -0.01em;
+      }
+
+      .brand img {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+      }
+
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+
+      .nav-link {
+        font-size: 0.86rem;
+        color: var(--text-muted);
+        transition: color 0.15s;
+      }
+
+      .nav-link:hover {
+        color: var(--text);
+      }
+
+      .lang-btn {
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 0.84rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: color 0.15s, background 0.15s;
+      }
+
+      .lang-btn:hover {
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      .hero {
+        padding: 88px 0 72px;
+      }
+
+      .hero-icon {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        display: block;
+        margin-bottom: 28px;
+      }
+
+      .hero h1 {
+        font-size: clamp(2.1rem, 4.5vw, 2.85rem);
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1.15;
+        margin-bottom: 16px;
+      }
+
+      .hero-subtitle {
+        font-size: 1.1rem;
+        color: var(--text-muted);
+        max-width: 560px;
+        margin-bottom: 32px;
+      }
+
+      .cta-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 0.92rem;
+        background: var(--accent);
+        color: var(--accent-ink);
+        transition: background 0.15s;
+      }
+
+      .btn-primary:hover {
+        background: var(--accent-hover);
+      }
+
+      .btn-text {
+        font-size: 0.92rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        transition: color 0.15s;
+      }
+
+      .btn-text:hover {
+        color: var(--text);
+      }
+
+      .section {
+        padding: 56px 0;
+        border-top: 1px solid var(--border);
+        scroll-margin-top: 72px;
+      }
+
+      .section-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--accent);
+        margin-bottom: 24px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 32px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 32px 40px;
+      }
+
+      .item h3 {
+        font-size: 0.98rem;
+        font-weight: 600;
+        margin-bottom: 6px;
+        letter-spacing: -0.01em;
+      }
+
+      .item p {
+        font-size: 0.9rem;
+        color: var(--text-muted);
+      }
+
+      .notes {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 20px 24px;
+      }
+
+      .notes ul {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 0.88rem;
+        color: var(--text-muted);
+      }
+
+      .notes li::before {
+        content: "— ";
+        color: var(--text-muted);
+      }
+
+      footer {
+        padding: 32px 0 48px;
+        border-top: 1px solid var(--border);
+        color: var(--text-muted);
+        font-size: 0.84rem;
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .footer-links {
+        display: flex;
+        gap: 18px;
+      }
+
+      .footer-links a:hover {
+        color: var(--text);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container nav">
+        <a href="#" class="brand">
+          <img src="/icon.png" alt="Cirrus icon" />
+          <span>Cirrus</span>
+        </a>
+        <div class="nav-actions">
+          <a href="#security" class="nav-link" data-i18n="nav.security">Security</a>
+          <a href="#features" class="nav-link" data-i18n="nav.features">Features</a>
+          <a href={repoUrl} target="_blank" rel="noreferrer" class="nav-link">GitHub</a>
+          <button id="lang-toggle" class="lang-btn" type="button" aria-label="Toggle language">中文</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <img src="/icon.png" alt="Cirrus App Icon" class="hero-icon" />
+        <h1 data-i18n="hero.title">A native iCloud client for Android.</h1>
+        <p class="hero-subtitle" data-i18n="hero.subtitle">
+          Sign in directly with your Apple Account. Local SRP & 2FA authentication, Android Keystore encrypted sessions, zero tracking, and open source under GPL-3.0.
+        </p>
+        <div class="cta-group">
+          <a href={releasesUrl} target="_blank" rel="noreferrer" class="btn-primary" data-i18n="cta.download">
+            Download APK
+          </a>
+          <a href={repoUrl} target="_blank" rel="noreferrer" class="btn-text" data-i18n="cta.github">
+            View source on GitHub →
+          </a>
+        </div>
+      </section>
+
+      <section id="security" class="section">
+        <div class="section-label" data-i18n="security.label">Security & Privacy</div>
+        <div class="grid-3">
+          <div class="item">
+            <h3 data-i18n="sec1.title">Local Authentication</h3>
+            <p data-i18n="sec1.desc">
+              SRP sign-in and two-factor authentication run locally on your device, talking directly to iCloud APIs.
+            </p>
+          </div>
+          <div class="item">
+            <h3 data-i18n="sec2.title">No Stored Passwords</h3>
+            <p data-i18n="sec2.desc">
+              Your password is never saved. The active session is encrypted with Android Keystore.
+            </p>
+          </div>
+          <div class="item">
+            <h3 data-i18n="sec3.title">Zero Telemetry</h3>
+            <p data-i18n="sec3.desc">
+              No analytics, no ads, and no crash reporting. Fully auditable under GPL-3.0.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="section-label" data-i18n="features.label">Capabilities</div>
+        <div class="grid-2">
+          <div class="item">
+            <h3 data-i18n="feat1.title">iCloud Drive</h3>
+            <p data-i18n="feat1.desc">
+              Browse, search, upload, download, rename, move files, and manage Recently Deleted with batch restore or delete.
+            </p>
+          </div>
+          <div class="item">
+            <h3 data-i18n="feat2.title">iCloud Photos</h3>
+            <p data-i18n="feat2.desc">
+              Access and browse your iCloud Photos library natively on Android.
+            </p>
+          </div>
+          <div class="item">
+            <h3 data-i18n="feat3.title">System Files Integration</h3>
+            <p data-i18n="feat3.desc">
+              Built-in Android Storage Access Framework (SAF) support for direct access in system document pickers.
+            </p>
+          </div>
+          <div class="item">
+            <h3 data-i18n="feat4.title">Built-in Previews & ADP</h3>
+            <p data-i18n="feat4.desc">
+              Preview common file types directly in-app, with support for Apple Advanced Data Protection.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="notes">
+          <ul>
+            <li data-i18n="notes.unofficial">Unofficial client, not affiliated with Apple.</li>
+            <li data-i18n="notes.android">Requires Android 8.0 or higher.</li>
+            <li data-i18n="notes.gcbd">
+              iCloud accounts operated by GCBD in mainland China (icloud.com.cn) are not supported yet.
+            </li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-inner">
+        <span data-i18n="footer.copy">Cirrus · GPL-3.0 License</span>
+        <div class="footer-links">
+          <a href={repoUrl} target="_blank" rel="noreferrer">GitHub</a>
+          <a href={releasesUrl} target="_blank" rel="noreferrer">Releases</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const translations: Record<string, Record<string, string>> = {
+        en: {
+          "nav.security": "Security",
+          "nav.features": "Features",
+          "hero.title": "A native iCloud client for Android.",
+          "hero.subtitle":
+            "Sign in directly with your Apple Account. Local SRP & 2FA authentication, Android Keystore encrypted sessions, zero tracking, and open source under GPL-3.0.",
+          "cta.download": "Download APK",
+          "cta.github": "View source on GitHub →",
+          "security.label": "Security & Privacy",
+          "sec1.title": "Local Authentication",
+          "sec1.desc":
+            "SRP sign-in and two-factor authentication run locally on your device, talking directly to iCloud APIs.",
+          "sec2.title": "No Stored Passwords",
+          "sec2.desc":
+            "Your password is never saved. The active session is encrypted with Android Keystore.",
+          "sec3.title": "Zero Telemetry",
+          "sec3.desc":
+            "No analytics, no ads, and no crash reporting. Fully auditable under GPL-3.0.",
+          "features.label": "Capabilities",
+          "feat1.title": "iCloud Drive",
+          "feat1.desc":
+            "Browse, search, upload, download, rename, move files, and manage Recently Deleted with batch restore or delete.",
+          "feat2.title": "iCloud Photos",
+          "feat2.desc":
+            "Access and browse your iCloud Photos library natively on Android.",
+          "feat3.title": "System Files Integration",
+          "feat3.desc":
+            "Built-in Android Storage Access Framework (SAF) support for direct access in system document pickers.",
+          "feat4.title": "Built-in Previews & ADP",
+          "feat4.desc":
+            "Preview common file types directly in-app, with support for Apple Advanced Data Protection.",
+          "notes.unofficial": "Unofficial client, not affiliated with Apple.",
+          "notes.android": "Requires Android 8.0 or higher.",
+          "notes.gcbd":
+            "iCloud accounts operated by GCBD in mainland China (icloud.com.cn) are not supported yet.",
+          "footer.copy": "Cirrus · GPL-3.0 License",
+        },
+        zh: {
+          "nav.security": "安全隐私",
+          "nav.features": "功能特性",
+          "hero.title": "Android 平台原生 iCloud 客户端。",
+          "hero.subtitle":
+            "直接使用 Apple 账户登录。本地 SRP 与双重认证、Android Keystore 会话加密、零数据追踪，基于 GPL-3.0 协议开源。",
+          "cta.download": "下载 APK",
+          "cta.github": "查看 GitHub 源码 →",
+          "security.label": "安全与隐私",
+          "sec1.title": "本地认证",
+          "sec1.desc":
+            "SRP 登录与双重认证（2FA）均在设备本地运行，直接与 iCloud 接口通信。",
+          "sec2.title": "不存储密码",
+          "sec2.desc":
+            "绝不保存你的密码，登录会话通过 Android Keystore 加密存储。",
+          "sec3.title": "零遥测追踪",
+          "sec3.desc":
+            "无任何统计分析、广告或崩溃上报，基于 GPL-3.0 协议完全开源可审计。",
+          "features.label": "核心能力",
+          "feat1.title": "iCloud 云盘",
+          "feat1.desc":
+            "支持浏览、搜索、上传、下载、重命名、移动文件，以及「最近删除」批量恢复或彻底删除。",
+          "feat2.title": "iCloud 照片",
+          "feat2.desc": "在 Android 设备上原生访问并浏览你的 iCloud 照片库。",
+          "feat3.title": "系统文件集成",
+          "feat3.desc":
+            "内置 Android 存储访问框架（SAF）支持，其他应用可通过系统文件选择器直接调用。",
+          "feat4.title": "内置预览与高级数据保护",
+          "feat4.desc": "支持常见文件应用内预览，并支持 Apple 高级数据保护（ADP）。",
+          "notes.unofficial": "非官方客户端，与 Apple 无任何关联。",
+          "notes.android": "需要 Android 8.0 及以上系统。",
+          "notes.gcbd":
+            "暂不支持中国大陆由云上贵州运营的 iCloud 账户（icloud.com.cn）。",
+          "footer.copy": "Cirrus · GPL-3.0 开源协议",
+        },
+      };
+
+      const pageTitles: Record<string, string> = {
+        en: "Cirrus — A native iCloud client for Android",
+        zh: "Cirrus — Android 平台原生 iCloud 客户端",
+      };
+
+      const btn = document.getElementById("lang-toggle");
+
+      function applyLang(lang: "en" | "zh") {
+        currentLang = lang;
+        if (btn) btn.textContent = lang === "en" ? "中文" : "EN";
+        document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
+        document.title = pageTitles[lang];
+        const dict = translations[lang];
+        document.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
+          const key = el.dataset.i18n;
+          if (key && dict[key]) {
+            el.textContent = dict[key];
+          }
+        });
+        try {
+          localStorage.setItem("cirrus-lang", lang);
+        } catch {}
+      }
+
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem("cirrus-lang");
+      } catch {}
+      const initialLang: "en" | "zh" =
+        saved === "zh" || saved === "en"
+          ? saved
+          : navigator.language.toLowerCase().startsWith("zh")
+            ? "zh"
+            : "en";
+
+      let currentLang: "en" | "zh" = initialLang;
+      if (initialLang === "zh") {
+        applyLang("zh");
+      }
+
+      btn?.addEventListener("click", () => {
+        applyLang(currentLang === "en" ? "zh" : "en");
+      });
+    </script>
+  </body>
+</html>

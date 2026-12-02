@@ -13,3 +13,4 @@ keystore.properties
 *.log
 .env
 /Archive/
+.pnpm-store/
